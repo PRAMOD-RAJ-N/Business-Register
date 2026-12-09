@@ -28,6 +28,8 @@ data class EntryUiState(
     val business: String = "",
     val expense: String = "",
     val cash: String = "",
+    /** false = Cash follows Balance - UPI automatically; true = user typed their own cash. */
+    val cashEdited: Boolean = false,
     /** accountId -> typed digits. */
     val amounts: Map<Long, String> = emptyMap(),
     val upiAccounts: List<Account> = emptyList(),
@@ -46,6 +48,17 @@ data class EntryUiState(
     )
 
     val result: DayResult get() = Calculator.day(input())
+
+    private val upiTotal: Long get() = upiAccounts.sumOf { Money.parse(amounts[it.id].orEmpty()) }
+
+    /** Balance - all UPI (can be negative). */
+    val expectedCash: Long get() = Calculator.expectedCash(Money.parse(business), Money.parse(expense), upiTotal)
+
+    /** What the Cash field shows when it is automatic. */
+    val autoCash: Long get() = Calculator.autoCash(Money.parse(business), Money.parse(expense), upiTotal)
+
+    /** Re-fills Cash from the other fields unless the user typed their own value. */
+    fun withAutoCash(): EntryUiState = if (cashEdited) this else copy(cash = autoCash.takeIf { it > 0 }?.toString().orEmpty())
 }
 
 class EntryViewModel(container: AppContainer, savedState: SavedStateHandle) : ViewModel() {
@@ -64,10 +77,15 @@ class EntryViewModel(container: AppContainer, savedState: SavedStateHandle) : Vi
         }
     }
 
-    fun onBusiness(v: String) = _state.update { it.copy(business = v) }
-    fun onExpense(v: String) = _state.update { it.copy(expense = v) }
-    fun onCash(v: String) = _state.update { it.copy(cash = v) }
-    fun onAmount(accountId: Long, v: String) = _state.update { it.copy(amounts = it.amounts + (accountId to v)) }
+    fun onBusiness(v: String) = _state.update { it.copy(business = v).withAutoCash() }
+    fun onExpense(v: String) = _state.update { it.copy(expense = v).withAutoCash() }
+    fun onAmount(accountId: Long, v: String) = _state.update { it.copy(amounts = it.amounts + (accountId to v)).withAutoCash() }
+
+    /** Typing in Cash switches off auto-fill for this entry. */
+    fun onCash(v: String) = _state.update { it.copy(cash = v, cashEdited = true) }
+
+    /** Go back to the automatic Cash value. */
+    fun useAutoCash() = _state.update { it.copy(cashEdited = false).withAutoCash() }
     fun messageShown() = _state.update { it.copy(message = null) }
 
     /**
@@ -117,7 +135,7 @@ class EntryViewModel(container: AppContainer, savedState: SavedStateHandle) : Vi
         // Show active accounts, plus turned-off ones that hold a value in this record.
         fun visible(kind: AccountKind) = accounts.filter { it.kind == kind && (it.isActive || (saved[it.id] ?: 0L) != 0L) }
         fun text(v: Long?) = v?.toString().orEmpty()
-        return EntryUiState(
+        val loaded = EntryUiState(
             loading = false,
             date = date,
             entryId = record?.entry?.id ?: 0L,
@@ -128,6 +146,10 @@ class EntryViewModel(container: AppContainer, savedState: SavedStateHandle) : Vi
             upiAccounts = visible(AccountKind.UPI),
             otherAccounts = visible(AccountKind.OTHER),
         )
+        if (record == null) return loaded
+        // Saved days keep the cash that was saved. If it equals Balance - UPI, keep it automatic.
+        val savedCash = record.entry.cash
+        return loaded.copy(cashEdited = savedCash != loaded.autoCash)
     }
 
     private companion object {

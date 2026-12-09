@@ -92,6 +92,16 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
                 onRename = { dialog = NameDialog(AccountKind.OTHER, it) },
             )
 
+            accountSection(
+                title = "Monthly expense names",
+                hint = "Sections in the Expenses tab (e.g. Vegetable, Gas, Ration). Separate from everything else.",
+                addLabel = "Add expense name",
+                list = accounts.orEmpty().filter { it.kind == AccountKind.EXPENSE },
+                vm = vm,
+                onAdd = { dialog = NameDialog(AccountKind.EXPENSE, null) },
+                onRename = { dialog = NameDialog(AccountKind.EXPENSE, it) },
+            )
+
             item { SectionTitle("Theme") }
             item {
                 SettingsCard {
@@ -154,7 +164,12 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
 
     dialog?.let { d ->
         NameDialogView(
-            title = if (d.account == null) (if (d.kind == AccountKind.UPI) "Add UPI account" else "Add payment type") else "Rename",
+            title = when {
+                d.account != null -> "Rename"
+                d.kind == AccountKind.UPI -> "Add UPI account"
+                d.kind == AccountKind.EXPENSE -> "Add expense name"
+                else -> "Add payment type"
+            },
             initial = d.account?.name.orEmpty(),
             validate = { vm.validateName(d.kind, it, d.account?.id) },
             onDismiss = { dialog = null },

@@ -1,0 +1,133 @@
+package com.personal.businessbook.ui.expenses
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.personal.businessbook.AppContainer
+import com.personal.businessbook.data.PayType
+import com.personal.businessbook.data.split
+import com.personal.businessbook.domain.Money
+import com.personal.businessbook.domain.Retention
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+const val EXPENSE_NAME_MAX = 40
+const val EXPENSE_NOTE_MAX = 60
+
+data class ExpenseEditUiState(
+    val loading: Boolean = true,
+    /** 0 = new expense. */
+    val id: Long = 0,
+    /** null = one-off "Other expense". */
+    val headId: Long? = null,
+    /** Section name for display; null for one-off. */
+    val headName: String? = null,
+    /** One-off expense name (only used when [headId] is null). */
+    val name: String = "",
+    val date: LocalDate = LocalDate.now(),
+    /** Typed amount per payment type (kept even when unticked, so re-ticking restores it). */
+    val amounts: Map<PayType, String> = emptyMap(),
+    /** Payment types used; empty until the user picks one (new expenses). */
+    val selected: Set<PayType> = emptySet(),
+    val note: String = "",
+    val finished: Boolean = false,
+) {
+    val isExisting: Boolean get() = id != 0L
+    val isOneOff: Boolean get() = headId == null
+
+    fun amountOf(type: PayType): Long = Money.parse(amounts[type].orEmpty())
+
+    val total: Long get() = selected.sumOf { amountOf(it) }
+
+    val split: Map<PayType, Long>
+        get() = PayType.entries.filter { it in selected }.associateWith { amountOf(it) }.filterValues { it > 0L }
+
+    val canSave: Boolean
+        get() = total > 0L && selected.isNotEmpty() && selected.all { amountOf(it) > 0L } &&
+            (headId != null || name.isNotBlank())
+}
+
+class ExpenseEditViewModel(container: AppContainer, savedState: SavedStateHandle) : ViewModel() {
+
+    private val repository = container.repository
+    private val _state = MutableStateFlow(ExpenseEditUiState())
+    val state: StateFlow<ExpenseEditUiState> = _state.asStateFlow()
+
+    init {
+        val id = savedState.get<Long>("id") ?: 0L
+        val headArg = savedState.get<Long>("head") ?: -1L
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            val existing = if (id != 0L) repository.getExpense(id) else null
+            val headId = if (existing != null) existing.headId else headArg.takeIf { it >= 0L }
+            val headName = headId?.let { h ->
+                val account = repository.allAccounts().firstOrNull { it.id == h }
+                when {
+                    account == null -> "Expense $h"
+                    account.isActive -> account.name
+                    else -> "${account.name} (off)"
+                }
+            }
+            _state.value = if (existing != null) {
+                val saved = LocalDate.ofEpochDay(existing.date)
+                val split = existing.split()
+                ExpenseEditUiState(
+                    loading = false,
+                    id = existing.id,
+                    headId = headId,
+                    headName = headName,
+                    name = if (headId == null) existing.name.take(EXPENSE_NAME_MAX) else "",
+                    date = if (Retention.isDateAllowed(saved, today)) saved else today,
+                    amounts = split.mapValues { it.value.toString() },
+                    selected = split.keys,
+                    note = existing.note.take(EXPENSE_NOTE_MAX),
+                )
+            } else {
+                ExpenseEditUiState(loading = false, headId = headId, headName = headName, date = today)
+            }
+        }
+    }
+
+    fun onName(v: String) = _state.update { it.copy(name = v.replace('\n', ' ').take(EXPENSE_NAME_MAX)) }
+    fun onNote(v: String) = _state.update { it.copy(note = v.replace('\n', ' ').take(EXPENSE_NOTE_MAX)) }
+
+    fun onAmount(type: PayType, v: String) =
+        _state.update { it.copy(amounts = it.amounts + (type to Money.sanitizeInput(v))) }
+
+    fun onToggle(type: PayType, checked: Boolean) =
+        _state.update { it.copy(selected = if (checked) it.selected + type else it.selected - type) }
+
+    fun onDateSelected(date: LocalDate) {
+        if (!Retention.isDateAllowed(date, LocalDate.now())) return
+        _state.update { it.copy(date = date) }
+    }
+
+    fun save() {
+        val s = _state.value
+        if (!s.canSave || s.finished) return
+        viewModelScope.launch {
+            repository.saveExpense(
+                id = s.id,
+                date = s.date,
+                headId = s.headId,
+                name = if (s.headId == null) s.name.trim() else "",
+                split = s.split,
+                note = s.note.trim(),
+            )
+            _state.update { it.copy(finished = true) }
+        }
+    }
+
+    fun delete() {
+        val id = _state.value.id
+        if (id == 0L) return
+        viewModelScope.launch {
+            repository.deleteExpense(id)
+            _state.update { it.copy(finished = true) }
+        }
+    }
+}

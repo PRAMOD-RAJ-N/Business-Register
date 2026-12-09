@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.personal.businessbook.AppContainer
 import com.personal.businessbook.BusinessBookApp
 import com.personal.businessbook.ui.entry.EntryViewModel
+import com.personal.businessbook.ui.expenses.ExpenseEditViewModel
+import com.personal.businessbook.ui.expenses.ExpenseRegisterViewModel
 import com.personal.businessbook.ui.month.MonthViewModel
 import com.personal.businessbook.ui.payments.PaymentEditViewModel
 import com.personal.businessbook.ui.payments.PaymentsViewModel
@@ -23,4 +25,6 @@ val AppViewModelFactory = viewModelFactory {
     initializer { SettingsViewModel(container()) }
     initializer { PaymentsViewModel(container()) }
     initializer { PaymentEditViewModel(container(), createSavedStateHandle()) }
+    initializer { ExpenseRegisterViewModel(container()) }
+    initializer { ExpenseEditViewModel(container(), createSavedStateHandle()) }
 }

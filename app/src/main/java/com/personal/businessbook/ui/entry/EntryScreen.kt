@@ -64,6 +64,8 @@ import com.personal.businessbook.ui.components.AmountRow
 import com.personal.businessbook.ui.components.DifferenceLabel
 import com.personal.businessbook.ui.components.SectionTitle
 import com.personal.businessbook.ui.theme.AmountStyle
+import com.personal.businessbook.ui.theme.LocalStatusColors
+import androidx.compose.ui.graphics.Color
 import com.personal.businessbook.ui.theme.BoldAmount
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -176,7 +178,21 @@ private fun EntryForm(state: EntryUiState, vm: EntryViewModel, onPickDate: () ->
         state.upiAccounts.forEach { acc ->
             AmountField(acc.name, state.amounts[acc.id].orEmpty(), { vm.onAmount(acc.id, it) })
         }
-        AmountField("Cash", state.cash, vm::onCash, imeAction = if (lastIsOther) ImeAction.Next else ImeAction.Done)
+        AmountRow(
+            "Cash should be (Balance − UPI)",
+            Money.format(state.expectedCash),
+            bold = true,
+            color = if (state.expectedCash < 0) LocalStatusColors.current.short else Color.Unspecified,
+        )
+        AmountField(
+            if (state.cashEdited) "Cash (entered by you)" else "Cash (auto-filled)",
+            state.cash,
+            vm::onCash,
+            imeAction = if (lastIsOther) ImeAction.Next else ImeAction.Done,
+        )
+        if (state.cashEdited && Money.parse(state.cash) != state.autoCash) {
+            TextButton(onClick = vm::useAutoCash) { Text("Use ${Money.format(state.autoCash)} (auto)") }
+        }
         AmountRow("UPI + Cash", Money.format(result.received), bold = true)
 
         if (state.otherAccounts.isNotEmpty()) {

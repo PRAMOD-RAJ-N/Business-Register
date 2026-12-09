@@ -98,4 +98,28 @@ class CalculatorTest {
     fun emptyMonthIsEmpty() {
         assertEquals(MonthResult.EMPTY, Calculator.month(emptyList()))
     }
+
+    @Test
+    fun cashAutoFillsAsBalanceMinusAllUpi() {
+        // Business 70,000 - Expenses 20,000 = 50,000; UPI 5k + 5k + 5k = 15,000; Cash = 35,000
+        assertEquals(35_000L, Calculator.expectedCash(70_000, 20_000, upiTotal = 15_000))
+        assertEquals(35_000L, Calculator.autoCash(70_000, 20_000, upiTotal = 15_000))
+        val r = Calculator.day(day(70_000, 20_000, cash = 35_000, upi = mapOf(1L to 5_000L, 2L to 5_000L, 3L to 5_000L)))
+        assertEquals(0L, r.difference)
+    }
+
+    @Test
+    fun upiMoreThanBalanceGivesNegativeExpectedButZeroAutoCash() {
+        assertEquals(-2_000L, Calculator.expectedCash(70_000, 20_000, upiTotal = 52_000))
+        assertEquals(0L, Calculator.autoCash(70_000, 20_000, upiTotal = 52_000))
+        val r = Calculator.day(day(70_000, 20_000, cash = 0, upi = mapOf(1L to 52_000L)))
+        assertEquals(2_000L, r.difference)
+    }
+
+    @Test
+    fun correctedCashShowsDifference() {
+        // Auto says 35,000 but only 34,500 counted -> Short -500
+        val r = Calculator.day(day(70_000, 20_000, cash = 34_500, upi = mapOf(1L to 15_000L)))
+        assertEquals(-500L, r.difference)
+    }
 }

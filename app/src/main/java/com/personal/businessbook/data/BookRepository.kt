@@ -9,6 +9,7 @@ class BookRepository(db: AppDatabase) {
     private val accountDao = db.accountDao()
     private val entryDao = db.entryDao()
     private val paymentDao = db.paymentDao()
+    private val expenseDao = db.expenseDao()
 
     val accounts: Flow<List<Account>> = accountDao.observeAll()
 
@@ -44,6 +45,7 @@ class BookRepository(db: AppDatabase) {
     suspend fun purgeOld(today: LocalDate = LocalDate.now()): Int {
         val cutoff = Retention.cutoffDate(today).toEpochDay()
         paymentDao.deleteBefore(cutoff)
+        expenseDao.deleteBefore(cutoff)
         return entryDao.deleteBefore(cutoff)
     }
 
@@ -62,6 +64,33 @@ class BookRepository(db: AppDatabase) {
     }
 
     suspend fun deletePayment(id: Long) = paymentDao.delete(id)
+
+    fun observeExpenses(month: YearMonth): Flow<List<Expense>> =
+        expenseDao.observeRange(month.atDay(1).toEpochDay(), month.atEndOfMonth().toEpochDay())
+
+    suspend fun getExpense(id: Long): Expense? = expenseDao.getById(id)
+
+    /**
+     * [headId] null = one-off "Other expense" named [name].
+     * [split] = amount per payment type (one type, or several for a combined payment).
+     */
+    suspend fun saveExpense(
+        id: Long, date: LocalDate, headId: Long?, name: String, split: Map<PayType, Long>, note: String,
+    ) {
+        val expense = Expense(
+            id = id, date = date.toEpochDay(), headId = headId,
+            name = if (headId == null) name.trim() else "",
+            payCash = split[PayType.CASH] ?: 0L,
+            payUpi = split[PayType.UPI] ?: 0L,
+            payCard = split[PayType.CARD] ?: 0L,
+            payOther = split[PayType.OTHER] ?: 0L,
+            note = note.trim(),
+            createdAt = System.currentTimeMillis(),
+        )
+        if (id == 0L) expenseDao.insert(expense) else expenseDao.update(expense)
+    }
+
+    suspend fun deleteExpense(id: Long) = expenseDao.delete(id)
 
     suspend fun addAccount(kind: AccountKind, name: String) {
         accountDao.insert(Account(kind = kind, name = name.trim(), sortOrder = accountDao.maxSortOrder(kind) + 1))

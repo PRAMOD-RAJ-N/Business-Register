@@ -29,6 +29,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.personal.businessbook.ui.components.AppIcons
 import com.personal.businessbook.ui.entry.EntryScreen
+import com.personal.businessbook.ui.expenses.ExpenseEditScreen
+import com.personal.businessbook.ui.expenses.ExpenseRegisterScreen
 import com.personal.businessbook.ui.home.HomeScreen
 import com.personal.businessbook.ui.month.MonthScreen
 import com.personal.businessbook.ui.payments.PaymentEditScreen
@@ -40,11 +42,16 @@ private object Routes {
     const val HOME = "home"
     const val MONTH = "month"
     const val PAYMENTS = "payments"
+    const val EXPENSES = "expenses"
     const val SETTINGS = "settings"
     const val ENTRY = "entry/{date}"
     fun entry(date: LocalDate) = "entry/${date.toEpochDay()}"
     const val PAYMENT = "payment/{id}"
     fun payment(id: Long) = "payment/$id"
+    const val EXPENSE = "expense/{id}/{head}"
+
+    /** [head] null = one-off "Other expense" (or an existing expense, whose head is loaded). */
+    fun expense(id: Long, head: Long?) = "expense/$id/${head ?: -1}"
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
@@ -53,6 +60,7 @@ private val tabs = listOf(
     Tab(Routes.HOME, "Home", Icons.Filled.Home),
     Tab(Routes.MONTH, "Month", Icons.Filled.DateRange),
     Tab(Routes.PAYMENTS, "Payments", AppIcons.Payments),
+    Tab(Routes.EXPENSES, "Expenses", AppIcons.Receipt),
     Tab(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
 )
 
@@ -74,7 +82,8 @@ fun AppNav() {
                             selected = route == tab.route,
                             onClick = { nav.switchTab(tab.route) },
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
+                            label = { Text(tab.label, maxLines = 1, softWrap = false) },
+                            alwaysShowLabel = true,
                         )
                     }
                 }
@@ -102,6 +111,12 @@ fun AppNav() {
                     onOpenPayment = { nav.navigate(Routes.payment(it)) },
                 )
             }
+            composable(Routes.EXPENSES) {
+                ExpenseRegisterScreen(
+                    onAdd = { nav.navigate(Routes.expense(0, it)) },
+                    onOpen = { nav.navigate(Routes.expense(it, null)) },
+                )
+            }
             composable(Routes.SETTINGS) {
                 SettingsScreen()
             }
@@ -116,6 +131,15 @@ fun AppNav() {
                 arguments = listOf(navArgument("id") { type = NavType.LongType }),
             ) {
                 PaymentEditScreen(onBack = { nav.popBackStack() })
+            }
+            composable(
+                Routes.EXPENSE,
+                arguments = listOf(
+                    navArgument("id") { type = NavType.LongType },
+                    navArgument("head") { type = NavType.LongType },
+                ),
+            ) {
+                ExpenseEditScreen(onBack = { nav.popBackStack() })
             }
         }
     }

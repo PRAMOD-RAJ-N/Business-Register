@@ -7,8 +7,11 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 
-/** UPI accounts count toward the Balance match; OTHER types (Party amount, Scale coin…) are separate. */
-enum class AccountKind { UPI, OTHER }
+/**
+ * UPI accounts count toward the Balance match; OTHER types (Party amount, Scale coin…) are separate.
+ * EXPENSE = monthly expense names for the Expense Register (Vegetable, Gas, Ration…).
+ */
+enum class AccountKind { UPI, OTHER, EXPENSE }
 
 /** A configurable UPI account or other payment type. Never deleted, only turned off. */
 @Entity(tableName = "account")
@@ -81,3 +84,40 @@ data class Payment(
     val note: String,
     val createdAt: Long,
 )
+
+/** How an Expense Register payment was made. Stored by name. */
+enum class PayType(val label: String) { CASH("Cash"), UPI("UPI"), CARD("Card"), OTHER("Other") }
+
+/**
+ * Expense Register entry, independent of daily entries and payments.
+ * [headId] = the monthly expense name (an EXPENSE account); null = one-off "Other expense" with its own [name].
+ */
+@Entity(
+    tableName = "expense",
+    foreignKeys = [
+        ForeignKey(entity = Account::class, parentColumns = ["id"], childColumns = ["headId"]),
+    ],
+    indices = [Index("date"), Index("headId")],
+)
+data class Expense(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: Long,
+    val headId: Long?,
+    /** Only used when [headId] is null. */
+    val name: String,
+    /** Amount paid by each payment type; a payment can be split (e.g. part Cash, part UPI). */
+    val payCash: Long,
+    val payUpi: Long,
+    val payCard: Long,
+    val payOther: Long,
+    val note: String,
+    val createdAt: Long,
+)
+
+/** Amount per payment type, only the non-zero ones, in PayType order. */
+fun Expense.split(): Map<PayType, Long> = linkedMapOf(
+    PayType.CASH to payCash, PayType.UPI to payUpi, PayType.CARD to payCard, PayType.OTHER to payOther,
+).filterValues { it != 0L }
+
+/** Total of the expense across all payment types. */
+fun Expense.total(): Long = payCash + payUpi + payCard + payOther

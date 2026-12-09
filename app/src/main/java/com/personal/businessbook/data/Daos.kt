@@ -112,3 +112,24 @@ interface PaymentDao {
     @Query("DELETE FROM payment WHERE date < :cutoff")
     suspend fun deleteBefore(cutoff: Long): Int
 }
+
+@Dao
+interface ExpenseDao {
+    @Query("SELECT * FROM expense WHERE date BETWEEN :start AND :end ORDER BY date, id")
+    fun observeRange(start: Long, end: Long): Flow<List<Expense>>
+
+    @Query("SELECT * FROM expense WHERE id = :id")
+    suspend fun getById(id: Long): Expense?
+
+    @Insert
+    suspend fun insert(expense: Expense): Long
+
+    @Update
+    suspend fun update(expense: Expense)
+
+    @Query("DELETE FROM expense WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM expense WHERE date < :cutoff")
+    suspend fun deleteBefore(cutoff: Long): Int
+}

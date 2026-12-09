@@ -7,17 +7,18 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Account::class, DayEntry::class, DayAmount::class, Payment::class], version = 2, exportSchema = false)
+@Database(entities = [Account::class, DayEntry::class, DayAmount::class, Payment::class, Expense::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun entryDao(): EntryDao
     abstract fun paymentDao(): PaymentDao
+    abstract fun expenseDao(): ExpenseDao
 
     companion object {
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "business_book.db")
                 .addCallback(SeedDefaults)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 
@@ -31,6 +32,9 @@ abstract class AppDatabase : RoomDatabase() {
                 "OTHER" to "Party amount",
                 "OTHER" to "Scale coin",
                 "OTHER" to "Other",
+                "EXPENSE" to "Vegetable",
+                "EXPENSE" to "Gas",
+                "EXPENSE" to "Ration",
             )
             val order = mutableMapOf<String, Int>()
             defaults.forEach { (kind, name) ->
@@ -55,5 +59,23 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_date` ON `payment` (`date`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_accountId` ON `payment` (`accountId`)")
+    }
+}
+
+/** v3 adds the Expense Register table and three starter expense names. Existing data is untouched. */
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `expense` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`date` INTEGER NOT NULL, `headId` INTEGER, `name` TEXT NOT NULL, " +
+                "`payCash` INTEGER NOT NULL, `payUpi` INTEGER NOT NULL, `payCard` INTEGER NOT NULL, " +
+                "`payOther` INTEGER NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`headId`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_expense_date` ON `expense` (`date`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_expense_headId` ON `expense` (`headId`)")
+        listOf("Vegetable", "Gas", "Ration").forEachIndexed { i, name ->
+            db.execSQL("INSERT INTO account (kind, name, sortOrder, isActive) VALUES ('EXPENSE', ?, ?, 1)", arrayOf(name, i))
+        }
     }
 }
