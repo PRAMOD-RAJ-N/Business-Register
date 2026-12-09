@@ -142,7 +142,7 @@ private fun PaymentTotals(state: MonthUiState) {
             }
             AmountRow("Cash", Money.format(t.cash))
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            AmountRow("UPI + Cash", Money.format(t.received), bold = true)
+            AmountRow("Online + Cash", Money.format(t.received), bold = true)
         }
     }
     if (state.otherColumns.isNotEmpty()) {
@@ -189,7 +189,7 @@ private fun DayCard(day: DayRow, onClick: () -> Unit) {
                 DifferenceLabel(day.result.difference)
             }
             val summary = buildString {
-                append("UPI ${Money.format(day.result.upiTotal)} · Cash ${Money.format(day.input.cash)}")
+                append("Online ${Money.format(day.result.upiTotal)} · Cash ${Money.format(day.input.cash)}")
                 if (day.result.otherTotal != 0L) append(" · Other ${Money.format(day.result.otherTotal)}")
             }
             Row(Modifier.padding(top = 2.dp)) {

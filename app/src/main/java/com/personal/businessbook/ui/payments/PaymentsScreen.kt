@@ -113,7 +113,7 @@ fun PaymentsScreen(
                 item {
                     EmptyState(
                         "No payments for ${state.month.format(MonthTitle)}",
-                        "Tap \"Add payment\" to record money paid from UPI or Cash.",
+                        "Tap \"Add payment\" to record money paid from an online account or Cash.",
                     )
                 }
             } else {

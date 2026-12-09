@@ -92,9 +92,9 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
             item { SectionTitle("Keep data for") }
             item { SettingsCard { KeepMonthsSetting(vm) } }
             accountSection(
-                title = "UPI accounts",
-                hint = "UPI + Cash must equal the day's Balance.",
-                addLabel = "Add UPI account",
+                title = "Online accounts",
+                hint = "Everything except Cash: UPI, card, bank transfer… Online + Cash must equal the day's Balance.",
+                addLabel = "Add online account",
                 list = accounts.orEmpty().filter { it.kind == AccountKind.UPI },
                 vm = vm,
                 onAdd = { dialog = NameDialog(AccountKind.UPI, null) },
@@ -146,7 +146,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
         NameDialogView(
             title = when {
                 d.account != null -> "Rename"
-                d.kind == AccountKind.UPI -> "Add UPI account"
+                d.kind == AccountKind.UPI -> "Add online account"
                 d.kind == AccountKind.EXPENSE -> "Add expense name"
                 else -> "Add payment type"
             },

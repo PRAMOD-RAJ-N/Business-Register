@@ -4,7 +4,7 @@ Shown on the phone as **Daily Notes** for privacy (package id unchanged, so upda
 
 Offline personal daily business register for Android (Kotlin, Jetpack Compose, Room).
 
-- Balance = Business − Expenses; UPI + Cash must equal Balance; difference shown as Short/Excess.
+- Balance = Business − Expenses; Online (all non-cash accounts: UPI, card, bank transfer…) + Cash must equal Balance; difference shown as Short/Excess.
 - Other payment types (Party amount, Scale coin, …) are recorded separately with monthly totals.
 - Payments tab: record money paid from a UPI account or Cash; per account Remaining = Collected − Paid (per month).
 - Expenses tab (Expense register): monthly expense names from Settings (Vegetable, Gas, Ration…), each with its own payments and total, plus one-off "Other expenses"; payment type Cash/UPI/Card/Other. Independent of other tabs.

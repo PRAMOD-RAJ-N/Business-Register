@@ -217,8 +217,9 @@ private fun DayCards(state: MonthUiState, onOpenDay: (LocalDate) -> Unit) {
                     AmountRow("Balance", Money.format(day.result.balance), bold = true)
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     state.upiColumns.forEach { acc -> AmountRow(acc.name, Money.format(day.input.upi[acc.id] ?: 0L)) }
+                    AmountRow("Online total", Money.format(day.result.upiTotal), bold = true)
                     AmountRow("Cash", Money.format(day.input.cash))
-                    AmountRow("UPI + Cash", Money.format(day.result.received), bold = true)
+                    AmountRow("Online + Cash", Money.format(day.result.received), bold = true)
                     if (state.otherColumns.isNotEmpty()) {
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
                         state.otherColumns.forEach { acc -> AmountRow(acc.name, Money.format(day.input.other[acc.id] ?: 0L)) }

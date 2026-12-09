@@ -168,10 +168,10 @@ private fun EntryForm(state: EntryUiState, vm: EntryViewModel, onPickDate: () ->
         AmountField("Expenses", state.expense, vm::onExpense)
         AmountRow("Balance (Business − Expenses)", Money.format(result.balance), bold = true)
 
-        SectionTitle("UPI accounts")
+        SectionTitle("Online accounts")
         if (state.upiAccounts.isEmpty()) {
             Text(
-                "No UPI accounts. Add them in Settings.",
+                "No online accounts. Add them in Settings.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -179,8 +179,9 @@ private fun EntryForm(state: EntryUiState, vm: EntryViewModel, onPickDate: () ->
         state.upiAccounts.forEach { acc ->
             AmountField(acc.name, state.amounts[acc.id].orEmpty(), { vm.onAmount(acc.id, it) })
         }
+        AmountRow("Online total", Money.format(state.upiTotal), bold = true)
         AmountRow(
-            "Cash should be (Balance − UPI)",
+            "Cash should be (Balance − Online)",
             Money.format(state.expectedCash),
             bold = true,
             color = if (state.expectedCash < 0) LocalStatusColors.current.short else Color.Unspecified,
@@ -194,7 +195,7 @@ private fun EntryForm(state: EntryUiState, vm: EntryViewModel, onPickDate: () ->
         if (state.cashEdited && Money.parse(state.cash) != state.autoCash) {
             TextButton(onClick = vm::useAutoCash) { Text("Use ${Money.format(state.autoCash)} (auto)") }
         }
-        AmountRow("UPI + Cash", Money.format(result.received), bold = true)
+        AmountRow("Online + Cash", Money.format(result.received), bold = true)
 
         if (state.otherAccounts.isNotEmpty()) {
             SectionTitle("Other payments (separate)")

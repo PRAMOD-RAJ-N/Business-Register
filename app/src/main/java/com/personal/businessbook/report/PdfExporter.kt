@@ -48,7 +48,7 @@ object PdfExporter {
             c.drawText("$businessName — ${state.month.format(MonthName)}", MARGIN, MARGIN + 12f, title)
             c.drawText(
                 "Business ${Money.format(t.business)}   Expenses ${Money.format(t.expense)}   " +
-                    "Balance ${Money.format(t.balance)}   UPI + Cash ${Money.format(t.received)}   " +
+                    "Balance ${Money.format(t.balance)}   Online + Cash ${Money.format(t.received)}   " +
                     "Difference ${Money.formatSigned(t.difference)}   Other payments ${Money.format(t.otherTotal)}",
                 MARGIN, MARGIN + 30f, small,
             )

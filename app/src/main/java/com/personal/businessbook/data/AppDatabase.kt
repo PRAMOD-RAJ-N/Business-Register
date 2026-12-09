@@ -32,9 +32,9 @@ abstract class AppDatabase : RoomDatabase() {
     private object SeedDefaults : Callback() {
         override fun onCreate(db: SupportSQLiteDatabase) {
             val defaults = listOf(
-                "UPI" to "UPI Account 1",
-                "UPI" to "UPI Account 2",
-                "UPI" to "UPI Account 3",
+                "UPI" to "Online Account 1",
+                "UPI" to "Online Account 2",
+                "UPI" to "Online Account 3",
                 "OTHER" to "Party amount",
                 "OTHER" to "Scale coin",
                 "OTHER" to "Other",

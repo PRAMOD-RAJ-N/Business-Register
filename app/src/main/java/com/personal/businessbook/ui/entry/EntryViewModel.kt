@@ -49,7 +49,8 @@ data class EntryUiState(
 
     val result: DayResult get() = Calculator.day(input())
 
-    private val upiTotal: Long get() = upiAccounts.sumOf { Money.parse(amounts[it.id].orEmpty()) }
+    /** Online total: sum of all UPI accounts. */
+    val upiTotal: Long get() = upiAccounts.sumOf { Money.parse(amounts[it.id].orEmpty()) }
 
     /** Balance - all UPI (can be negative). */
     val expectedCash: Long get() = Calculator.expectedCash(Money.parse(business), Money.parse(expense), upiTotal)
