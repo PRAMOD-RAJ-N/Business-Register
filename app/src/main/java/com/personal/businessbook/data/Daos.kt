@@ -1,0 +1,93 @@
+package com.personal.businessbook.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface AccountDao {
+    @Query("SELECT * FROM account ORDER BY sortOrder, id")
+    fun observeAll(): Flow<List<Account>>
+
+    @Query("SELECT * FROM account ORDER BY sortOrder, id")
+    suspend fun getAll(): List<Account>
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM account WHERE kind = :kind")
+    suspend fun maxSortOrder(kind: AccountKind): Int
+
+    @Insert
+    suspend fun insert(account: Account): Long
+
+    @Update
+    suspend fun update(accounts: List<Account>)
+}
+
+@Dao
+abstract class EntryDao {
+
+    @Transaction
+    @Query("SELECT * FROM day_entry WHERE date BETWEEN :start AND :end ORDER BY date DESC")
+    abstract fun observeRange(start: Long, end: Long): Flow<List<DayWithAmounts>>
+
+    @Transaction
+    @Query("SELECT * FROM day_entry WHERE date = :date LIMIT 1")
+    abstract suspend fun getByDate(date: Long): DayWithAmounts?
+
+    @Query("SELECT id FROM day_entry WHERE date = :date LIMIT 1")
+    protected abstract suspend fun idForDate(date: Long): Long?
+
+    @Insert
+    protected abstract suspend fun insertEntry(entry: DayEntry): Long
+
+    @Update
+    protected abstract suspend fun updateEntry(entry: DayEntry)
+
+    @Insert
+    protected abstract suspend fun insertAmounts(rows: List<DayAmount>)
+
+    @Query("DELETE FROM day_amount WHERE entryId = :entryId")
+    protected abstract suspend fun clearAmounts(entryId: Long)
+
+    @Query("DELETE FROM day_entry WHERE id = :entryId")
+    protected abstract suspend fun deleteEntryRow(entryId: Long)
+
+    @Query("DELETE FROM day_amount WHERE entryId IN (SELECT id FROM day_entry WHERE date < :cutoff)")
+    protected abstract suspend fun deleteAmountsBefore(cutoff: Long)
+
+    @Query("DELETE FROM day_entry WHERE date < :cutoff")
+    protected abstract suspend fun deleteEntriesBefore(cutoff: Long): Int
+
+    /**
+     * Saves one day. If [entry] has no id but the date already exists, that record is updated,
+     * so there can never be two records for the same date.
+     */
+    @Transaction
+    open suspend fun saveDay(entry: DayEntry, amounts: Map<Long, Long>): Long {
+        val id = when {
+            entry.id != 0L -> entry.id.also { updateEntry(entry) }
+            else -> {
+                val existing = idForDate(entry.date)
+                if (existing != null) existing.also { updateEntry(entry.copy(id = it)) }
+                else insertEntry(entry)
+            }
+        }
+        clearAmounts(id)
+        insertAmounts(amounts.filterValues { it != 0L }.map { (accountId, amount) -> DayAmount(id, accountId, amount) })
+        return id
+    }
+
+    @Transaction
+    open suspend fun deleteDay(entryId: Long) {
+        clearAmounts(entryId)
+        deleteEntryRow(entryId)
+    }
+
+    @Transaction
+    open suspend fun deleteBefore(cutoff: Long): Int {
+        deleteAmountsBefore(cutoff)
+        return deleteEntriesBefore(cutoff)
+    }
+}

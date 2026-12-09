@@ -1,0 +1,89 @@
+package com.personal.businessbook.ui.month
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.personal.businessbook.AppContainer
+import com.personal.businessbook.data.Account
+import com.personal.businessbook.data.AccountKind
+import com.personal.businessbook.data.DayWithAmounts
+import com.personal.businessbook.domain.Calculator
+import com.personal.businessbook.domain.DayInput
+import com.personal.businessbook.domain.DayResult
+import com.personal.businessbook.domain.MonthResult
+import com.personal.businessbook.domain.Retention
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import java.time.LocalDate
+import java.time.YearMonth
+
+data class DayRow(
+    val date: LocalDate,
+    val input: DayInput,
+    val result: DayResult,
+)
+
+data class MonthUiState(
+    val loading: Boolean,
+    val month: YearMonth,
+    val available: List<YearMonth>,
+    /** UPI accounts to show: active ones plus inactive ones used this month. */
+    val upiColumns: List<Account>,
+    /** Other payment types to show, same rule. */
+    val otherColumns: List<Account>,
+    /** Latest date first. */
+    val days: List<DayRow>,
+    val totals: MonthResult,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MonthViewModel(private val container: AppContainer) : ViewModel() {
+
+    private val repository = container.repository
+
+    val state: StateFlow<MonthUiState> = container.selectedMonth
+        .flatMapLatest { month -> repository.observeMonth(month).map { month to it } }
+        .combine(repository.accounts) { (month, entries), accounts -> build(month, entries, accounts) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            MonthUiState(
+                loading = true,
+                month = container.selectedMonth.value,
+                available = Retention.availableMonths(LocalDate.now()),
+                upiColumns = emptyList(),
+                otherColumns = emptyList(),
+                days = emptyList(),
+                totals = MonthResult.EMPTY,
+            ),
+        )
+
+    fun selectMonth(month: YearMonth) {
+        container.selectedMonth.value = month
+    }
+
+    private fun build(month: YearMonth, entries: List<DayWithAmounts>, accounts: List<Account>): MonthUiState {
+        val kindOf = accounts.associate { it.id to it.kind }
+        val days = entries.map { e ->
+            val upi = e.amounts.filter { kindOf[it.accountId] == AccountKind.UPI }.associate { it.accountId to it.amount }
+            val other = e.amounts.filter { kindOf[it.accountId] == AccountKind.OTHER }.associate { it.accountId to it.amount }
+            val input = DayInput(e.entry.business, e.entry.expense, e.entry.cash, upi, other)
+            DayRow(LocalDate.ofEpochDay(e.entry.date), input, Calculator.day(input))
+        }
+        val usedIds = entries.flatMap { e -> e.amounts.filter { it.amount != 0L }.map { it.accountId } }.toSet()
+        fun columns(kind: AccountKind) = accounts.filter { it.kind == kind && (it.isActive || it.id in usedIds) }
+        return MonthUiState(
+            loading = false,
+            month = month,
+            available = Retention.availableMonths(LocalDate.now()),
+            upiColumns = columns(AccountKind.UPI),
+            otherColumns = columns(AccountKind.OTHER),
+            days = days,
+            totals = Calculator.month(days.map { it.input }),
+        )
+    }
+}

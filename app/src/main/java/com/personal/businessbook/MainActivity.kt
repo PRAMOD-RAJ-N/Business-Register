@@ -1,0 +1,108 @@
+package com.personal.businessbook
+
+import android.graphics.Color
+import android.os.Bundle
+import android.os.SystemClock
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.personal.businessbook.data.ThemeMode
+import com.personal.businessbook.ui.AppNav
+import com.personal.businessbook.ui.LockScreen
+import com.personal.businessbook.ui.theme.BusinessBookTheme
+import kotlinx.coroutines.launch
+
+class MainActivity : FragmentActivity() {
+
+    private val container get() = (application as BusinessBookApp).container
+    private var authInProgress = false
+    private var stoppedAt = 0L
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val themeMode by container.settings.theme.collectAsStateWithLifecycle()
+            val lockEnabled by container.settings.appLock.collectAsStateWithLifecycle()
+            val dark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            DisposableEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+                else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose { }
+            }
+            BusinessBookTheme(darkTheme = dark) {
+                if (lockEnabled && !container.unlocked) LockScreen(onUnlock = ::authenticate)
+                else AppNav()
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Re-lock if the app was in the background for more than 30 seconds.
+        if (stoppedAt > 0 && !authInProgress && SystemClock.elapsedRealtime() - stoppedAt > RELOCK_AFTER_MS) {
+            container.unlocked = false
+        }
+        stoppedAt = 0L
+        container.ensureValidMonth()
+        lifecycleScope.launch { container.repository.purgeOld() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (container.settings.appLock.value && !container.unlocked && !authInProgress) authenticate()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) stoppedAt = SystemClock.elapsedRealtime()
+    }
+
+    private fun authenticate() {
+        val authenticators = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
+        if (BiometricManager.from(this).canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+            // Phone has no screen lock any more: never lock the owner out of their own data.
+            container.unlocked = true
+            return
+        }
+        authInProgress = true
+        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    authInProgress = false
+                    container.unlocked = true
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    authInProgress = false
+                }
+            })
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Unlock Business Book")
+                .setSubtitle("Use fingerprint or phone screen lock")
+                .setAllowedAuthenticators(authenticators)
+                .build()
+        )
+    }
+
+    private companion object {
+        const val RELOCK_AFTER_MS = 30_000L
+    }
+}

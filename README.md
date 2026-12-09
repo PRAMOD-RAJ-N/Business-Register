@@ -1,0 +1,21 @@
+# Business Book
+
+Offline personal daily business register for Android (Kotlin, Jetpack Compose, Room).
+
+- Balance = Business − Expenses; UPI + Cash must equal Balance; difference shown as Short/Excess.
+- Other payment types (Party amount, Scale coin, …) are recorded separately with monthly totals.
+- Keeps current + previous month only; older entries are deleted automatically.
+- No internet permission, no cloud backup. All data stays on the phone.
+
+## Build
+Requires JDK 17+ and the Android SDK (path in `local.properties`).
+
+    gradlew testDebugUnitTest     # calculation unit tests
+    gradlew assembleDebug         # test APK: app/build/outputs/apk/debug/app-debug.apk
+
+The test build installs as "Business Book (Test)" with its own separate data.
+
+## Install on phone over USB
+1. Phone: Settings > About phone > tap "Build number" 7 times; then Developer options > USB debugging ON.
+2. Connect USB, allow the prompt on the phone.
+3. `C:\Android\sdk\platform-tools\adb install -r app\build\outputs\apk\debug\app-debug.apk`
