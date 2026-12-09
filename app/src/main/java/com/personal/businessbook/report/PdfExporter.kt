@@ -23,7 +23,7 @@ object PdfExporter {
     private val DayName = DateTimeFormatter.ofPattern("dd EEE")
     private val Today = DateTimeFormatter.ofPattern("dd MMM yyyy")
 
-    fun render(state: MonthUiState, out: OutputStream) {
+    fun render(state: MonthUiState, out: OutputStream, businessName: String = "Business Book") {
         val columns = reportColumns(state)
         val rows = state.days.sortedBy { it.date }
         val colW = (PAGE_W - 2 * MARGIN - DATE_W) / columns.size
@@ -45,7 +45,7 @@ object PdfExporter {
             val page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, pageIndex + 1).create())
             val c = page.canvas
             val t = state.totals
-            c.drawText("Business Book — ${state.month.format(MonthName)}", MARGIN, MARGIN + 12f, title)
+            c.drawText("$businessName — ${state.month.format(MonthName)}", MARGIN, MARGIN + 12f, title)
             c.drawText(
                 "Business ${Money.format(t.business)}   Expenses ${Money.format(t.expense)}   " +
                     "Balance ${Money.format(t.balance)}   UPI + Cash ${Money.format(t.received)}   " +

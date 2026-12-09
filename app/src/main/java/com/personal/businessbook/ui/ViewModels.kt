@@ -8,6 +8,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.personal.businessbook.AppContainer
 import com.personal.businessbook.BusinessBookApp
 import com.personal.businessbook.ui.entry.EntryViewModel
+import com.personal.businessbook.ui.backup.BackupViewModel
+import com.personal.businessbook.ui.businesses.BusinessListViewModel
+import com.personal.businessbook.ui.settings.AppSettingsViewModel
 import com.personal.businessbook.ui.expenses.ExpenseEditViewModel
 import com.personal.businessbook.ui.expenses.ExpenseRegisterViewModel
 import com.personal.businessbook.ui.month.MonthViewModel
@@ -20,6 +23,9 @@ private fun CreationExtras.container(): AppContainer =
 
 /** One factory for every screen's ViewModel. */
 val AppViewModelFactory = viewModelFactory {
+    initializer { BusinessListViewModel(container()) }
+    initializer { BackupViewModel(container()) }
+    initializer { AppSettingsViewModel(container()) }
     initializer { MonthViewModel(container()) }
     initializer { EntryViewModel(container(), createSavedStateHandle()) }
     initializer { SettingsViewModel(container()) }

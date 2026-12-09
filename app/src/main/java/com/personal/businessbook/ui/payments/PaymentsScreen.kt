@@ -44,6 +44,8 @@ import com.personal.businessbook.ui.components.EmptyState
 import com.personal.businessbook.ui.components.MonthSelector
 import com.personal.businessbook.ui.components.MonthTitle
 import com.personal.businessbook.ui.components.PdfActions
+import com.personal.businessbook.ui.components.pdfFileName
+import com.personal.businessbook.ui.LocalBusinessName
 import com.personal.businessbook.ui.components.SectionTitle
 import com.personal.businessbook.ui.theme.BoldAmount
 import com.personal.businessbook.ui.theme.LocalStatusColors
@@ -63,10 +65,11 @@ fun PaymentsScreen(
             TopAppBar(
                 title = { Text("Payments") },
                 actions = {
+                    val businessName = LocalBusinessName.current
                     PdfActions(
-                        fileName = "BusinessBook-Payments-${state.month}.pdf",
+                        fileName = pdfFileName(businessName, "Payments-${state.month}"),
                         enabled = !state.loading && (state.payments.isNotEmpty() || state.total.collected != 0L),
-                    ) { out -> PaymentsPdfExporter.render(state, out) }
+                    ) { out -> PaymentsPdfExporter.render(state, out, businessName) }
                 },
             )
         },

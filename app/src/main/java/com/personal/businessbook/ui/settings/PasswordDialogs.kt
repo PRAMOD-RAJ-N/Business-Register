@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 enum class PasswordDialog { Enable, Change, Disable }
 
 @Composable
-fun PasswordDialogs(kind: PasswordDialog, vm: SettingsViewModel, onClose: () -> Unit) {
+fun PasswordDialogs(kind: PasswordDialog, vm: AppSettingsViewModel, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var current by remember { mutableStateOf("") }
     var new by remember { mutableStateOf("") }

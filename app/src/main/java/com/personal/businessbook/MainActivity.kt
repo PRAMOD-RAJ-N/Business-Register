@@ -16,13 +16,20 @@ import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import com.personal.businessbook.data.ThemeMode
 import com.personal.businessbook.ui.AppNav
+import com.personal.businessbook.ui.LocalBusinessName
+import com.personal.businessbook.ui.businesses.BusinessListScreen
+import com.personal.businessbook.ui.settings.AppSettingsScreen
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.personal.businessbook.ui.LockScreen
 import com.personal.businessbook.ui.PasswordLockScreen
 import com.personal.businessbook.ui.theme.BusinessBookTheme
-import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
 
@@ -54,7 +61,26 @@ class MainActivity : FragmentActivity() {
                     lockEnabled && !container.unlocked -> LockScreen(onUnlock = ::authenticate)
                     passwordEnabled && !container.passwordUnlocked ->
                         PasswordLockScreen(container.security, onUnlocked = { container.passwordUnlocked = true })
-                    else -> AppNav()
+                    else -> {
+                        val session = container.session
+                        if (session == null) {
+                            // Business list (always shown first), or App settings opened from it.
+                            var showAppSettings by rememberSaveable { mutableStateOf(false) }
+                            if (showAppSettings) AppSettingsScreen(onBack = { showAppSettings = false })
+                            else BusinessListScreen(onOpenAppSettings = { showAppSettings = true })
+                        } else {
+                            // Screens of one business. Their ViewModels live in the business session
+                            // and are discarded when switching business.
+                            key(session) {
+                                CompositionLocalProvider(
+                                    LocalViewModelStoreOwner provides session,
+                                    LocalBusinessName provides session.business.name,
+                                ) {
+                                    AppNav(onSwitchBusiness = container::closeBusiness)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -66,10 +92,10 @@ class MainActivity : FragmentActivity() {
         if (stoppedAt > 0 && !authInProgress && SystemClock.elapsedRealtime() - stoppedAt > RELOCK_AFTER_MS) {
             container.unlocked = false
             container.passwordUnlocked = false
+            container.closeBusiness() // back to the business list after the locks
         }
         stoppedAt = 0L
         container.ensureValidMonth()
-        lifecycleScope.launch { container.repository.purgeOld() }
     }
 
     override fun onResume() {

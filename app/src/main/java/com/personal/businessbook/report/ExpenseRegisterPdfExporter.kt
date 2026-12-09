@@ -50,8 +50,8 @@ object ExpenseRegisterPdfExporter {
         ) : Item(ROW_H)
     }
 
-    fun render(state: ExpenseRegisterUiState, out: OutputStream) {
-        val pages = paginate(buildItems(state))
+    fun render(state: ExpenseRegisterUiState, out: OutputStream, businessName: String = "Business Book") {
+        val pages = paginate(buildItems(state, businessName))
 
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 9f; color = Color.BLACK }
         val bold = Paint(text).apply { typeface = Typeface.DEFAULT_BOLD }
@@ -86,9 +86,9 @@ object ExpenseRegisterPdfExporter {
         doc.close()
     }
 
-    private fun buildItems(state: ExpenseRegisterUiState): List<Item> {
+    private fun buildItems(state: ExpenseRegisterUiState, businessName: String): List<Item> {
         val items = mutableListOf<Item>()
-        items += Item.Title("Business Book — Expense register — ${state.month.format(MonthName)}")
+        items += Item.Title("$businessName — Expense register — ${state.month.format(MonthName)}")
         items += Item.Note("Month total ${Money.format(state.monthTotal, symbol = true)}")
         items += Item.Gap
 

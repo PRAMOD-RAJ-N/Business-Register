@@ -55,6 +55,8 @@ import com.personal.businessbook.ui.components.EmptyState
 import com.personal.businessbook.ui.components.MonthSelector
 import com.personal.businessbook.ui.components.MonthTitle
 import com.personal.businessbook.ui.components.PdfActions
+import com.personal.businessbook.ui.components.pdfFileName
+import com.personal.businessbook.ui.LocalBusinessName
 import com.personal.businessbook.ui.components.StatCard
 import com.personal.businessbook.ui.theme.AmountStyle
 import com.personal.businessbook.ui.theme.BoldAmount
@@ -79,10 +81,11 @@ fun MonthScreen(onOpenDay: (LocalDate) -> Unit, vm: MonthViewModel = viewModel(f
             TopAppBar(
                 title = { Text("Monthly report") },
                 actions = {
+                    val businessName = LocalBusinessName.current
                     PdfActions(
-                        fileName = "BusinessBook-${state.month}.pdf",
+                        fileName = pdfFileName(businessName, "${state.month}"),
                         enabled = !state.loading && state.days.isNotEmpty(),
-                    ) { out -> PdfExporter.render(state, out) }
+                    ) { out -> PdfExporter.render(state, out, businessName) }
                 },
             )
         },

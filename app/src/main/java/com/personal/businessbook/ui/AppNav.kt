@@ -1,5 +1,6 @@
 package com.personal.businessbook.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -66,11 +67,14 @@ private val tabs = listOf(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AppNav() {
+fun AppNav(onSwitchBusiness: () -> Unit) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val showTabs = tabs.any { it.route == route }
+
+    // Back from any tab goes to the business list.
+    BackHandler(enabled = showTabs, onBack = onSwitchBusiness)
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -100,7 +104,7 @@ fun AppNav() {
             popExitTransition = { ExitTransition.None },
         ) {
             composable(Routes.HOME) {
-                HomeScreen(onOpenDay = { nav.navigate(Routes.entry(it)) })
+                HomeScreen(onOpenDay = { nav.navigate(Routes.entry(it)) }, onSwitchBusiness = onSwitchBusiness)
             }
             composable(Routes.MONTH) {
                 MonthScreen(onOpenDay = { nav.navigate(Routes.entry(it)) })

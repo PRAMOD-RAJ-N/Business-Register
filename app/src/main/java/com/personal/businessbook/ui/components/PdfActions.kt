@@ -72,3 +72,9 @@ private fun sharePdf(context: Context, file: File) {
 }
 
 private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+/** "Sri-Ganesh-Stores-Payments-2026-12.pdf" — safe file name built from the business name. */
+fun pdfFileName(businessName: String, part: String): String {
+    val safe = businessName.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-').ifEmpty { "BusinessBook" }
+    return "$safe-$part.pdf"
+}

@@ -19,6 +19,15 @@ class SettingsStore(context: Context) {
     private val _appLock = MutableStateFlow(prefs.getBoolean(KEY_LOCK, false))
     val appLock: StateFlow<Boolean> = _appLock.asStateFlow()
 
+    /** When the last backup was saved (epoch millis), 0 = never. Shown in App settings only. */
+    private val _lastBackupAt = MutableStateFlow(prefs.getLong(KEY_LAST_BACKUP, 0L))
+    val lastBackupAt: StateFlow<Long> = _lastBackupAt.asStateFlow()
+
+    fun markBackedUp(at: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong(KEY_LAST_BACKUP, at).apply()
+        _lastBackupAt.value = at
+    }
+
     fun setTheme(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME, mode.name).apply()
         _theme.value = mode
@@ -32,5 +41,6 @@ class SettingsStore(context: Context) {
     private companion object {
         const val KEY_THEME = "theme"
         const val KEY_LOCK = "app_lock"
+        const val KEY_LAST_BACKUP = "last_backup_at"
     }
 }

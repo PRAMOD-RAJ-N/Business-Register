@@ -42,6 +42,8 @@ import com.personal.businessbook.report.ExpenseRegisterPdfExporter
 import com.personal.businessbook.ui.AppViewModelFactory
 import com.personal.businessbook.ui.components.MonthSelector
 import com.personal.businessbook.ui.components.PdfActions
+import com.personal.businessbook.ui.components.pdfFileName
+import com.personal.businessbook.ui.LocalBusinessName
 import com.personal.businessbook.ui.theme.BoldAmount
 import java.time.format.DateTimeFormatter
 
@@ -60,10 +62,11 @@ fun ExpenseRegisterScreen(
             TopAppBar(
                 title = { Text("Expense register") },
                 actions = {
+                    val businessName = LocalBusinessName.current
                     PdfActions(
-                        fileName = "BusinessBook-Expenses-${state.month}.pdf",
+                        fileName = pdfFileName(businessName, "Expenses-${state.month}"),
                         enabled = !state.loading && !state.isEmpty,
-                    ) { out -> ExpenseRegisterPdfExporter.render(state, out) }
+                    ) { out -> ExpenseRegisterPdfExporter.render(state, out, businessName) }
                 },
             )
         },

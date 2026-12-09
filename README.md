@@ -8,6 +8,8 @@ Offline personal daily business register for Android (Kotlin, Jetpack Compose, R
 - Expenses tab (Expense register): monthly expense names from Settings (Vegetable, Gas, Ration…), each with its own payments and total, plus one-off "Other expenses"; payment type Cash/UPI/Card/Other. Independent of other tabs.
 - Cash on the daily entry auto-fills as Balance − all UPI and can be corrected.
 - Month, Payments and Expenses reports can be shared or downloaded as PDF.
+- Multiple businesses: each business has its own database (entries, payments, expenses, accounts). The business list opens after the locks; existing data becomes "My Business".
+- Business password (optional) asked after the phone lock; encrypted backup/restore of all businesses (AES-256, protected by the business password) from App settings.
 - Keeps current + previous month only; older entries are deleted automatically.
 - No internet permission, no cloud backup. All data stays on the phone.
 

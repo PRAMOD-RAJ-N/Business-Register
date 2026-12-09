@@ -53,6 +53,7 @@ import com.personal.businessbook.data.AccountKind
 import com.personal.businessbook.data.ThemeMode
 import com.personal.businessbook.ui.AppViewModelFactory
 import com.personal.businessbook.ui.components.SectionTitle
+import com.personal.businessbook.ui.LocalBusinessName
 
 /** Add (account == null) or rename (account != null) dialog target. */
 private data class NameDialog(val kind: AccountKind, val account: Account?)
@@ -61,21 +62,28 @@ private data class NameDialog(val kind: AccountKind, val account: Account?)
 @Composable
 fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFactory)) {
     val accounts by vm.accounts.collectAsStateWithLifecycle()
-    val theme by vm.theme.collectAsStateWithLifecycle()
-    val appLock by vm.appLock.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<NameDialog?>(null) }
-    val passwordEnabled by vm.passwordEnabled.collectAsStateWithLifecycle()
-    var passwordDialog by remember { mutableStateOf<PasswordDialog?>(null) }
+    val businessName = LocalBusinessName.current
+    var renameBusiness by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val lockAvailable = remember {
-        BiometricManager.from(context).canAuthenticate(BIOMETRIC_WEAK or DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
-    }
 
     Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         ) {
+            item { SectionTitle("Business") }
+            item {
+                SettingsCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Business name", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(businessName, style = MaterialTheme.typography.titleMedium)
+                        }
+                        IconButton(onClick = { renameBusiness = true }) { Icon(Icons.Filled.Edit, contentDescription = "Rename business") }
+                    }
+                }
+            }
             accountSection(
                 title = "UPI accounts",
                 hint = "UPI + Cash must equal the day's Balance.",
@@ -105,85 +113,27 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
                 onRename = { dialog = NameDialog(AccountKind.EXPENSE, it) },
             )
 
-            item { SectionTitle("Theme") }
+            item { SectionTitle("App settings") }
             item {
-                SettingsCard {
-                    listOf(
-                        ThemeMode.SYSTEM to "Same as phone",
-                        ThemeMode.LIGHT to "Light",
-                        ThemeMode.DARK to "Dark",
-                    ).forEach { (mode, label) ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .selectable(theme == mode, role = Role.RadioButton) { vm.setTheme(mode) }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = theme == mode, onClick = null)
-                            Text(label, Modifier.padding(start = 12.dp))
-                        }
-                    }
-                }
-            }
-
-            item { SectionTitle("Security") }
-            item {
-                SettingsCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("App lock")
-                            Text(
-                                if (lockAvailable) "Ask for fingerprint or phone PIN when opening"
-                                else "Set a screen lock on your phone first",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(checked = appLock && lockAvailable, onCheckedChange = vm::setAppLock, enabled = lockAvailable)
-                    }
-                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Business password")
-                            Text(
-                                "Asked every time the app opens, after the phone lock",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = passwordEnabled,
-                            onCheckedChange = { on -> passwordDialog = if (on) PasswordDialog.Enable else PasswordDialog.Disable },
-                        )
-                    }
-                    if (passwordEnabled) {
-                        TextButton(onClick = { passwordDialog = PasswordDialog.Change }) { Text("Change password") }
-                    }
-                }
-            }
-
-            item { SectionTitle("Data") }
-            item {
-                SettingsCard {
-                    Text(
-                        "All data is stored only on this phone. The app has no internet access and no cloud backup.\n\n" +
-                            "Only the current and previous month are kept; older entries are deleted automatically. " +
-                            "Use Share or Download PDF on the Month and Payments tabs to keep a copy.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        "Version ${BuildConfigInfo.versionName(context)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
+                Text(
+                    "Theme, phone lock, business password and backup apply to all businesses. " +
+                        "Open them from the business list (switch business, then the gear icon).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
 
-    passwordDialog?.let { PasswordDialogs(it, vm, onClose = { passwordDialog = null }) }
+    if (renameBusiness) {
+        NameDialogView(
+            title = "Rename business",
+            initial = businessName,
+            validate = vm::validateBusinessName,
+            onDismiss = { renameBusiness = false },
+            onConfirm = { name -> vm.renameBusiness(name); renameBusiness = false },
+        )
+    }
 
     dialog?.let { d ->
         NameDialogView(

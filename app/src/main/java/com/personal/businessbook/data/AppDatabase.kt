@@ -7,7 +7,10 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Account::class, DayEntry::class, DayAmount::class, Payment::class, Expense::class], version = 3, exportSchema = false)
+/** Schema version of each business database. Backups record it so a newer backup is never restored into an older app. */
+const val DB_VERSION = 3
+
+@Database(entities = [Account::class, DayEntry::class, DayAmount::class, Payment::class, Expense::class], version = DB_VERSION, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun entryDao(): EntryDao
@@ -15,8 +18,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun expenseDao(): ExpenseDao
 
     companion object {
-        fun build(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "business_book.db")
+        /** Opens one business's database file ([dbName] from the business registry). */
+        fun build(context: Context, dbName: String): AppDatabase =
+            Room.databaseBuilder(context, AppDatabase::class.java, dbName)
                 .addCallback(SeedDefaults)
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
