@@ -1,4 +1,6 @@
-# Business Book
+# Daily Notes (Business Book)
+
+Shown on the phone as **Daily Notes** for privacy (package id unchanged, so updates keep data). Recent-apps preview is hidden and screenshots are blocked.
 
 Offline personal daily business register for Android (Kotlin, Jetpack Compose, Room).
 

@@ -21,8 +21,8 @@ android {
         applicationId = "com.personal.businessbook"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
     }
 
     signingConfigs {
@@ -41,7 +41,7 @@ android {
             // Test build installs side by side with the real app and keeps separate data.
             applicationIdSuffix = ".test"
             versionNameSuffix = "-test"
-            resValue("string", "app_name", "Business Book (Test)")
+            resValue("string", "app_name", "Daily Notes (Test)")
         }
         release {
             isMinifyEnabled = true
@@ -50,7 +50,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            resValue("string", "app_name", "Business Book")
+            resValue("string", "app_name", "Daily Notes")
             signingConfig = signingConfigs.findByName("release")
         }
     }

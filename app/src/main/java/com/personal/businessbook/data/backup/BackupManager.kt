@@ -138,7 +138,7 @@ class BackupManager(context: Context, private val registry: BusinessRegistry) {
             val n = input.read(buffer)
             if (n < 0) break
             total += n
-            if (total > MAX_FILE_BYTES) throw BackupException("This file is too large to be a Business Book backup.")
+            if (total > MAX_FILE_BYTES) throw BackupException("This file is too large to be a Daily Notes backup.")
             out.write(buffer, 0, n)
         }
         return out.toByteArray()
@@ -230,6 +230,6 @@ class BackupManager(context: Context, private val registry: BusinessRegistry) {
         private const val MAX_UNZIPPED_BYTES = 512L * 1024 * 1024
         private val SAFE_DB_NAME = Regex("^[A-Za-z0-9_.-]+\\.db$")
 
-        fun suggestedFileName(date: LocalDate): String = "BusinessBook-backup-$date.bbk"
+        fun suggestedFileName(date: LocalDate): String = "DailyNotes-backup-$date.bbk"
     }
 }

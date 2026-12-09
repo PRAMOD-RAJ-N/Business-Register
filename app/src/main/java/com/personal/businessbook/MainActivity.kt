@@ -3,6 +3,7 @@ package com.personal.businessbook
 import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -39,6 +40,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Privacy: blank preview in Recent apps, and no screenshots / screen recording of amounts.
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         setContent {
             val themeMode by container.settings.theme.collectAsStateWithLifecycle()
@@ -129,7 +132,7 @@ class MainActivity : FragmentActivity() {
             })
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Unlock Business Book")
+                .setTitle("Unlock Daily Notes")
                 .setSubtitle("Use fingerprint or phone screen lock")
                 .setAllowedAuthenticators(authenticators)
                 .build()

@@ -75,6 +75,6 @@ private fun toast(context: Context, text: String) = Toast.makeText(context, text
 
 /** "Sri-Ganesh-Stores-Payments-2026-12.pdf" — safe file name built from the business name. */
 fun pdfFileName(businessName: String, part: String): String {
-    val safe = businessName.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-').ifEmpty { "BusinessBook" }
+    val safe = businessName.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-').ifEmpty { "DailyNotes" }
     return "$safe-$part.pdf"
 }

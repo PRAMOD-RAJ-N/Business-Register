@@ -19,7 +19,7 @@ class BackupException(message: String) : Exception(message)
  */
 object BackupCrypto {
     const val DEFAULT_ITERATIONS = 120_000
-    const val WRONG_PASSWORD = "Wrong password, or this is not a Business Book backup."
+    const val WRONG_PASSWORD = "Wrong password, or this is not a Daily Notes backup."
 
     private val MAGIC = "BBK1".toByteArray(Charsets.US_ASCII)
     private const val SALT_BYTES = 16

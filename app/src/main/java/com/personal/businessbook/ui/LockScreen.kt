@@ -30,7 +30,7 @@ fun LockScreen(onUnlock: () -> Unit) {
                 modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary,
             )
             Spacer(Modifier.height(16.dp))
-            Text("Business Book is locked", style = MaterialTheme.typography.titleMedium)
+            Text("Daily Notes is locked", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(24.dp))
             Button(onClick = onUnlock) { Text("Unlock") }
         }

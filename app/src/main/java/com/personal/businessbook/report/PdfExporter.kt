@@ -23,7 +23,7 @@ object PdfExporter {
     private val DayName = DateTimeFormatter.ofPattern("dd EEE")
     private val Today = DateTimeFormatter.ofPattern("dd MMM yyyy")
 
-    fun render(state: MonthUiState, out: OutputStream, businessName: String = "Business Book") {
+    fun render(state: MonthUiState, out: OutputStream, businessName: String = "Daily Notes") {
         val columns = reportColumns(state)
         val rows = state.days.sortedBy { it.date }
         val colW = (PAGE_W - 2 * MARGIN - DATE_W) / columns.size

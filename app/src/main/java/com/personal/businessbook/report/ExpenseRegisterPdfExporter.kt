@@ -50,7 +50,7 @@ object ExpenseRegisterPdfExporter {
         ) : Item(ROW_H)
     }
 
-    fun render(state: ExpenseRegisterUiState, out: OutputStream, businessName: String = "Business Book") {
+    fun render(state: ExpenseRegisterUiState, out: OutputStream, businessName: String = "Daily Notes") {
         val pages = paginate(buildItems(state, businessName))
 
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 9f; color = Color.BLACK }

@@ -93,12 +93,12 @@ fun PasswordLockScreen(security: SecurityStore, onUnlocked: () -> Unit) {
         ) {
             Icon(Icons.Filled.Lock, contentDescription = null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(16.dp))
-            Text("Enter business password", style = MaterialTheme.typography.titleMedium)
+            Text("Enter password", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(24.dp))
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it.take(PasswordRules.MAX_LENGTH); error = null },
-                label = { Text("Business password") },
+                label = { Text("Password") },
                 singleLine = true,
                 enabled = waitLeft == 0L,
                 isError = error != null,
