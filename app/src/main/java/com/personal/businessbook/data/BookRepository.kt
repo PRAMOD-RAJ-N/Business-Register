@@ -2,6 +2,8 @@ package com.personal.businessbook.data
 
 import com.personal.businessbook.domain.Retention
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -29,6 +31,7 @@ class BookRepository(db: AppDatabase) {
         expense: Long,
         cash: Long,
         amounts: Map<Long, Long>,
+        expenseItems: List<DetailLine> = emptyList(),
     ): Long = entryDao.saveDay(
         DayEntry(
             id = entryId,
@@ -39,7 +42,16 @@ class BookRepository(db: AppDatabase) {
             updatedAt = System.currentTimeMillis(),
         ),
         amounts,
+        expenseItems,
     )
+
+    /** One day as it changes: the entry (with expense details), its payments and Expense Register entries. */
+    fun observeDay(date: LocalDate): Flow<DayRecord> {
+        val d = date.toEpochDay()
+        return combine(entryDao.observeRange(d, d), paymentDao.observeRange(d, d), expenseDao.observeRange(d, d), accounts) { e, p, x, a ->
+            DayRecord(date, e.firstOrNull(), p, x, a)
+        }
+    }
 
     suspend fun deleteDay(entryId: Long) = entryDao.deleteDay(entryId)
 
@@ -57,6 +69,17 @@ class BookRepository(db: AppDatabase) {
 
     suspend fun setKeepMonths(months: Int) =
         settingDao.put(BusinessSetting(KEY_KEEP_MONTHS, Retention.clamp(months).toString()))
+
+    /** Payment types offered when adding an expense (Settings → Expense payment types). Default: all. */
+    val expensePayTypes: Flow<Set<PayType>> = settingDao.observe(KEY_EXPENSE_PAY_TYPES).map(PayType::decode)
+
+    suspend fun expensePayTypes(): Set<PayType> = PayType.decode(settingDao.get(KEY_EXPENSE_PAY_TYPES))
+
+    /** Ignored if [types] is empty: at least one type must stay available. */
+    suspend fun setExpensePayTypes(types: Set<PayType>) {
+        if (types.isEmpty()) return
+        settingDao.put(BusinessSetting(KEY_EXPENSE_PAY_TYPES, PayType.encode(types)))
+    }
 
     /** What would be deleted if only [keepMonths] were kept. */
     suspend fun deletionPreview(keepMonths: Int, today: LocalDate = LocalDate.now()): DeletionPreview {
@@ -105,6 +128,7 @@ class BookRepository(db: AppDatabase) {
             payCash = split[PayType.CASH] ?: 0L,
             payUpi = split[PayType.UPI] ?: 0L,
             payCard = split[PayType.CARD] ?: 0L,
+            payCheque = split[PayType.CHEQUE] ?: 0L,
             payOther = split[PayType.OTHER] ?: 0L,
             note = note.trim(),
             createdAt = System.currentTimeMillis(),
@@ -132,8 +156,18 @@ class BookRepository(db: AppDatabase) {
 
     private companion object {
         const val KEY_KEEP_MONTHS = "keep_months"
+        const val KEY_EXPENSE_PAY_TYPES = "expense_pay_types"
     }
 }
+
+/** Everything recorded on one date (Day-wise report). */
+data class DayRecord(
+    val date: LocalDate,
+    val entry: DayWithAmounts?,
+    val payments: List<Payment>,
+    val expenses: List<Expense>,
+    val accounts: List<Account>,
+)
 
 data class DeletionPreview(
     val entries: Int,

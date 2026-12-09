@@ -23,6 +23,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.time.YearMonth
 
 class BusinessBookApp : Application() {
@@ -39,17 +43,41 @@ class BusinessBookApp : Application() {
  * The open business: its database, repository, and a ViewModel store so every screen's
  * ViewModel is thrown away when the business is closed or switched.
  */
-class BusinessSession(initial: Business, val database: AppDatabase) : ViewModelStoreOwner {
+class BusinessSession(
+    initial: Business,
+    /** This business's own database threads, so closing can wait for queries still running. */
+    private val executor: ThreadPoolExecutor,
+    val database: AppDatabase,
+) : ViewModelStoreOwner {
+    constructor(initial: Business, context: Context) : this(initial, newDbExecutor(), context)
+    private constructor(initial: Business, executor: ThreadPoolExecutor, context: Context) :
+        this(initial, executor, AppDatabase.build(context, initial.dbName, executor))
+
     /** Observable so a rename shows up immediately. */
     var business by mutableStateOf(initial)
         internal set
     val repository = BookRepository(database)
     override val viewModelStore = ViewModelStore()
 
+    /**
+     * Stops the screens' work, lets queries already running finish (they would fail on a closed
+     * database and crash the app), then closes the database. Work arriving later is dropped.
+     */
     fun close() {
         viewModelStore.clear()
+        executor.shutdown()
+        executor.awaitTermination(5, TimeUnit.SECONDS)
         database.close()
     }
+}
+
+private fun newDbExecutor(): ThreadPoolExecutor {
+    val count = AtomicInteger()
+    return ThreadPoolExecutor(
+        4, 4, 30, TimeUnit.SECONDS, LinkedBlockingQueue(),
+        { r -> Thread(r, "business-db-${count.incrementAndGet()}").apply { isDaemon = true } },
+        ThreadPoolExecutor.DiscardPolicy(),
+    ).apply { allowCoreThreadTimeOut(true) }
 }
 
 /** Simple manual dependency container. */
@@ -85,7 +113,7 @@ class AppContainer(private val context: Context) {
 
     fun openBusiness(business: Business) {
         closeBusiness()
-        val opened = BusinessSession(business, AppDatabase.build(context, business.dbName))
+        val opened = BusinessSession(business, context)
         selectedMonth.value = YearMonth.now()
         keepMonths.value = Retention.DEFAULT_MONTHS
         session = opened

@@ -45,7 +45,12 @@ class SecurityStore(context: Context) {
         if (until <= now) return 0L
         // If the phone clock was moved back, never wait longer than the policy allows.
         val maxMs = LockoutPolicy.waitSeconds(prefs.getInt(KEY_FAILED, 0)) * 1000
-        return ((until - now).coerceAtMost(maxMs) + 999) / 1000
+        if (until - now > maxMs) {
+            // Re-anchor the wait to the current clock, otherwise it would last until the old time comes back.
+            prefs.edit().putLong(KEY_LOCK_UNTIL, now + maxMs).apply()
+            return (maxMs + 999) / 1000
+        }
+        return (until - now + 999) / 1000
     }
 
     /** Checks a password (heavy hashing: call off the main thread). */

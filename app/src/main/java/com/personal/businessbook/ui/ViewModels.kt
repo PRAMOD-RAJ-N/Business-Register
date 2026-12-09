@@ -27,6 +27,7 @@ val AppViewModelFactory = viewModelFactory {
     initializer { BackupViewModel(container()) }
     initializer { AppSettingsViewModel(container()) }
     initializer { MonthViewModel(container()) }
+    initializer { com.personal.businessbook.ui.day.DayReportViewModel(container()) }
     initializer { EntryViewModel(container(), createSavedStateHandle()) }
     initializer { SettingsViewModel(container()) }
     initializer { PaymentsViewModel(container()) }

@@ -1,5 +1,7 @@
 package com.personal.businessbook.ui.settings
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -104,8 +106,11 @@ fun PasswordDialogs(kind: PasswordDialog, vm: AppSettingsViewModel, onClose: () 
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 12.dp),
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = understood, onCheckedChange = { understood = it })
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.toggleable(value = understood, role = Role.Checkbox, onValueChange = { understood = it }),
+                    ) {
+                        Checkbox(checked = understood, onCheckedChange = null)
                         Text("I understand", style = MaterialTheme.typography.bodyMedium)
                     }
                 }

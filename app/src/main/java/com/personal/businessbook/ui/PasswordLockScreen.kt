@@ -1,6 +1,7 @@
 package com.personal.businessbook.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.personal.businessbook.data.PasswordCheck
 import com.personal.businessbook.data.SecurityStore
 import com.personal.businessbook.domain.PasswordRules
+import com.personal.businessbook.ui.components.DeveloperCredit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -86,8 +88,9 @@ fun PasswordLockScreen(security: SecurityStore, onUnlocked: () -> Unit) {
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+      Box(Modifier.fillMaxSize().systemBarsPadding()) {
         Column(
-            Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(24.dp),
+            Modifier.fillMaxSize().imePadding().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -121,6 +124,8 @@ fun PasswordLockScreen(security: SecurityStore, onUnlocked: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(if (checking) "Checking…" else "Unlock") }
         }
+        DeveloperCredit(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
+      }
     }
 }
 

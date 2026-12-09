@@ -1,5 +1,6 @@
 package com.personal.businessbook.ui.components
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -189,6 +191,8 @@ fun AmountField(
     modifier: Modifier = Modifier,
     imeAction: ImeAction = ImeAction.Next,
     allowNegative: Boolean = false,
+    /** Smaller single-line look for list rows: [label] becomes the placeholder, smaller text and +/− buttons. */
+    compact: Boolean = false,
 ) {
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
@@ -212,12 +216,12 @@ fun AmountField(
     OutlinedTextField(
         value = field,
         onValueChange = ::update,
-        label = { Text(label) },
-        prefix = { Text("₹ ") },
-        placeholder = { Text("0") },
+        label = if (compact) null else ({ Text(label) }),
+        prefix = { Text("₹ ", style = if (compact) MaterialTheme.typography.bodyMedium else LocalTextStyle.current) },
+        placeholder = { Text(if (compact) label else "0", style = if (compact) MaterialTheme.typography.bodyMedium else LocalTextStyle.current) },
         singleLine = true,
         isError = error,
-        textStyle = MaterialTheme.typography.bodyLarge.merge(AmountStyle).let {
+        textStyle = (if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge).merge(AmountStyle).let {
             if (negative) it.copy(color = LocalStatusColors.current.short) else it
         },
         supportingText = when {
@@ -226,12 +230,14 @@ fun AmountField(
             else -> null
         },
         trailingIcon = if (focused) ({
+            val w = if (compact) 30.dp else 40.dp
+            val style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
             Row {
-                TextButton(onClick = { insertOperator('+') }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(40.dp)) {
-                    Text("+", style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = { insertOperator('+') }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(w)) {
+                    Text("+", style = style)
                 }
-                TextButton(onClick = { insertOperator('-') }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(40.dp)) {
-                    Text("−", style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = { insertOperator('-') }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(w)) {
+                    Text("−", style = style)
                 }
             }
         }) else null,
@@ -266,4 +272,24 @@ fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
             modifier = Modifier.padding(top = 6.dp),
         )
     }
+}
+
+/** Background and text colour used to highlight Advance expense details (amber, readable in light and dark). */
+object AdvanceColors {
+    val background: Color
+        @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF4A3B00) else Color(0xFFFFF0C2)
+    val content: Color
+        @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFFFD15C) else Color(0xFF8A5200)
+}
+
+/** Small "ADVANCE" tag. */
+@Composable
+fun AdvanceTag(modifier: Modifier = Modifier) {
+    Text(
+        "ADVANCE",
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = AdvanceColors.content,
+        modifier = modifier,
+    )
 }

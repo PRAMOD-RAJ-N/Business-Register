@@ -1,5 +1,17 @@
 package com.personal.businessbook.ui.entry
 
+import com.personal.businessbook.ui.components.AdvanceColors
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +31,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -32,6 +46,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SnackbarHost
@@ -165,7 +183,12 @@ private fun EntryForm(state: EntryUiState, vm: EntryViewModel, onPickDate: () ->
         }
 
         AmountField("Business", state.business, vm::onBusiness, Modifier.focusRequester(businessFocus))
-        AmountField("Expenses", state.expense, vm::onExpense)
+        if (state.hasExpenseDetails) {
+            AmountRow("Expenses (total of details)", Money.format(state.detailsTotal), bold = true)
+        } else {
+            AmountField("Expenses", state.expense, vm::onExpense)
+        }
+        ExpenseDetails(state, vm)
         AmountRow("Balance (Business − Expenses)", Money.format(result.balance), bold = true)
 
         SectionTitle("Online accounts")
@@ -212,6 +235,119 @@ private fun EntryForm(state: EntryUiState, vm: EntryViewModel, onPickDate: () ->
     }
 }
 
+/**
+ * Optional breakdown of the day's expenses. Lines appear only after tapping "Add in detail".
+ * Shown as a collapsible section: tap the header to open or close it.
+ */
+@Composable
+private fun ExpenseDetails(state: EntryUiState, vm: EntryViewModel) {
+    // Saved details start closed; adding a line opens the section.
+    var expanded by rememberSaveable(state.date) { mutableStateOf(false) }
+    if (!state.hasExpenseDetails) {
+        TextButton(onClick = { vm.addExpenseLine(); expanded = true }) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Text("Add in detail", modifier = Modifier.padding(start = 6.dp))
+        }
+        return
+    }
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Expense details", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            val n = state.expenseLines.size
+            Text(
+                "$n ${if (n == 1) "item" else "items"} · ${Money.format(state.detailsTotal)}",
+                style = MaterialTheme.typography.bodyMedium.merge(AmountStyle),
+            )
+            if (state.advanceTotal != 0L) {
+                Text(
+                    " · Adv ${Money.format(state.advanceTotal)}",
+                    style = MaterialTheme.typography.bodySmall.merge(AmountStyle),
+                    color = AdvanceColors.content,
+                )
+            }
+            Icon(
+                if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = if (expanded) "Close expense details" else "Open expense details",
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+        if (expanded) {
+            Column(Modifier.padding(start = 8.dp, end = 0.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                state.expenseLines.forEachIndexed { i, line ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .background(if (line.isAdvance) AdvanceColors.background else Color.Transparent)
+                            .padding(vertical = 2.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = line.name,
+                            onValueChange = { vm.onExpenseLineName(line.key, it) },
+                            placeholder = { Text("Name", style = MaterialTheme.typography.bodyMedium) },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            isError = line.isIncomplete && line.name.isBlank(),
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                            modifier = Modifier.weight(1f).semantics { contentDescription = "Expense ${i + 1} name" },
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        AmountField(
+                            "Amount", line.amount, { vm.onExpenseLineAmount(line.key, it) },
+                            Modifier.weight(1.15f).semantics { contentDescription = "Expense ${i + 1} amount" },
+                            compact = true,
+                        )
+                        // Small "Adv" tick: marks this detail as an advance (highlighted in the Day-wise report).
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .width(36.dp)
+                                .toggleable(value = line.isAdvance, role = Role.Checkbox) { vm.onExpenseLineAdvance(line.key, it) }
+                                .semantics { contentDescription = "Expense ${i + 1} advance" },
+                        ) {
+                            Checkbox(checked = line.isAdvance, onCheckedChange = null, modifier = Modifier.size(24.dp))
+                            Text(
+                                "Adv",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (line.isAdvance) AdvanceColors.content else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { vm.removeExpenseLine(line.key) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Filled.Close, contentDescription = "Remove expense ${i + 1}", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                TextButton(onClick = { vm.addExpenseLine(); expanded = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Add another expense", modifier = Modifier.padding(start = 6.dp))
+                }
+            }
+        }
+    }
+    if (state.hasIncompleteDetail) {
+        Text(
+            "Each expense detail needs a name and an amount (or remove it).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    val typed = state.expenseBeforeDetails
+    if (typed > 0 && typed != state.detailsTotal) {
+        Text(
+            "You had typed ${Money.format(typed)}. Details add up to ${Money.format(state.detailsTotal)} " +
+                "(${if (typed > state.detailsTotal) "still to add ${Money.format(typed - state.detailsTotal)}" else "${Money.format(state.detailsTotal - typed)} more"}).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /** Always-visible live totals and the Save button; sits above the keyboard. */
 @Composable
 private fun TotalsBar(state: EntryUiState, onSave: () -> Unit) {
@@ -229,9 +365,10 @@ private fun TotalsBar(state: EntryUiState, onSave: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    if (state.hasNegativeAmount) {
+                    if (state.hasNegativeAmount || state.hasIncompleteDetail) {
                         Text(
-                            "Only Cash can be negative. Fix the red amount.",
+                            if (state.hasNegativeAmount) "Only Cash can be negative. Fix the red amount."
+                            else "Complete or remove the empty expense detail.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -240,7 +377,7 @@ private fun TotalsBar(state: EntryUiState, onSave: () -> Unit) {
                         DifferenceLabel(r.difference)
                     }
                 }
-                Button(onClick = onSave, enabled = !state.hasNegativeAmount) { Text("Save", style = MaterialTheme.typography.labelLarge.merge(BoldAmount)) }
+                Button(onClick = onSave, enabled = state.canSave) { Text("Save", style = MaterialTheme.typography.labelLarge.merge(BoldAmount)) }
             }
         }
     }

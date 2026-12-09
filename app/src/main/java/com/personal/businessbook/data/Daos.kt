@@ -51,6 +51,15 @@ abstract class EntryDao {
     @Query("DELETE FROM day_amount WHERE entryId = :entryId")
     protected abstract suspend fun clearAmounts(entryId: Long)
 
+    @Insert
+    protected abstract suspend fun insertItems(rows: List<ExpenseItem>)
+
+    @Query("DELETE FROM expense_item WHERE entryId = :entryId")
+    protected abstract suspend fun clearItems(entryId: Long)
+
+    @Query("DELETE FROM expense_item WHERE entryId IN (SELECT id FROM day_entry WHERE date < :cutoff)")
+    protected abstract suspend fun deleteItemsBefore(cutoff: Long)
+
     @Query("DELETE FROM day_entry WHERE id = :entryId")
     protected abstract suspend fun deleteEntryRow(entryId: Long)
 
@@ -65,7 +74,7 @@ abstract class EntryDao {
      * so there can never be two records for the same date.
      */
     @Transaction
-    open suspend fun saveDay(entry: DayEntry, amounts: Map<Long, Long>): Long {
+    open suspend fun saveDay(entry: DayEntry, amounts: Map<Long, Long>, items: List<DetailLine> = emptyList()): Long {
         val id = when {
             entry.id != 0L -> entry.id.also { updateEntry(entry) }
             else -> {
@@ -76,18 +85,22 @@ abstract class EntryDao {
         }
         clearAmounts(id)
         insertAmounts(amounts.filterValues { it != 0L }.map { (accountId, amount) -> DayAmount(id, accountId, amount) })
+        clearItems(id)
+        insertItems(items.mapIndexed { i, d -> ExpenseItem(entryId = id, name = d.name, amount = d.amount, sortOrder = i, isAdvance = d.isAdvance) })
         return id
     }
 
     @Transaction
     open suspend fun deleteDay(entryId: Long) {
         clearAmounts(entryId)
+        clearItems(entryId)
         deleteEntryRow(entryId)
     }
 
     @Transaction
     open suspend fun deleteBefore(cutoff: Long): Int {
         deleteAmountsBefore(cutoff)
+        deleteItemsBefore(cutoff)
         return deleteEntriesBefore(cutoff)
     }
 }
@@ -138,6 +151,9 @@ interface ExpenseDao {
 interface BusinessSettingDao {
     @Query("SELECT value FROM business_setting WHERE `key` = :key")
     suspend fun get(key: String): String?
+
+    @Query("SELECT value FROM business_setting WHERE `key` = :key")
+    fun observe(key: String): Flow<String?>
 
     @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun put(setting: BusinessSetting)

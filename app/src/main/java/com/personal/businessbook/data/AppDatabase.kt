@@ -6,11 +6,12 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.util.concurrent.Executor
 
 /** Schema version of each business database. Backups record it so a newer backup is never restored into an older app. */
-const val DB_VERSION = 4
+const val DB_VERSION = 7
 
-@Database(entities = [Account::class, DayEntry::class, DayAmount::class, Payment::class, Expense::class, BusinessSetting::class], version = DB_VERSION, exportSchema = false)
+@Database(entities = [Account::class, DayEntry::class, DayAmount::class, ExpenseItem::class, Payment::class, Expense::class, BusinessSetting::class], version = DB_VERSION, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun entryDao(): EntryDao
@@ -21,10 +22,11 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** Opens one business's database file ([dbName] from the business registry). */
-        fun build(context: Context, dbName: String): AppDatabase =
+        fun build(context: Context, dbName: String, executor: Executor? = null): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, dbName)
                 .addCallback(SeedDefaults)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .apply { if (executor != null) setQueryExecutor(executor).setTransactionExecutor(executor) }
                 .build()
     }
 
@@ -86,11 +88,37 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+/** v5 adds the optional expense breakdown of a day (Ration 5000, Water 125…). Existing data is untouched. */
+private val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `expense_item` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`entryId` INTEGER NOT NULL, `name` TEXT NOT NULL, `amount` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`entryId`) REFERENCES `day_entry`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_expense_item_entryId` ON `expense_item` (`entryId`)")
+    }
+}
+
 /** v4 adds per-business settings (how many months to keep). Existing data is untouched. */
 private val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `business_setting` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))"
         )
+    }
+}
+
+/** v7 adds the "Advance" tick on expense details. Existing details are not advances. */
+private val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `expense_item` ADD COLUMN `isAdvance` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** v6 adds the Cheque amount to Expense Register entries. Existing expenses get 0. */
+private val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `expense` ADD COLUMN `payCheque` INTEGER NOT NULL DEFAULT 0")
     }
 }

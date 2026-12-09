@@ -1,5 +1,6 @@
 package com.personal.businessbook.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -63,7 +64,36 @@ data class DayWithAmounts(
     @Embedded val entry: DayEntry,
     @Relation(parentColumn = "id", entityColumn = "entryId")
     val amounts: List<DayAmount>,
+    /** Optional breakdown of the day's expenses (Ration 5000, Water 125…). Empty = not added. */
+    @Relation(parentColumn = "id", entityColumn = "entryId")
+    val expenseItems: List<ExpenseItem> = emptyList(),
 )
+
+/** One line of a day's expense breakdown. When a day has lines, its expense total is their sum. */
+@Entity(
+    tableName = "expense_item",
+    foreignKeys = [
+        ForeignKey(
+            entity = DayEntry::class,
+            parentColumns = ["id"],
+            childColumns = ["entryId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("entryId")],
+)
+data class ExpenseItem(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val entryId: Long,
+    val name: String,
+    val amount: Long,
+    val sortOrder: Int,
+    /** Paid as an advance; highlighted in the Day-wise report. */
+    @ColumnInfo(defaultValue = "0") val isAdvance: Boolean = false,
+)
+
+/** One expense detail as typed on the entry screen. */
+data class DetailLine(val name: String, val amount: Long, val isAdvance: Boolean = false)
 
 /**
  * Money paid out from a UPI account or Cash. Kept separate from daily entries.
@@ -86,7 +116,20 @@ data class Payment(
 )
 
 /** How an Expense Register payment was made. Stored by name. */
-enum class PayType(val label: String) { CASH("Cash"), UPI("UPI"), CARD("Card"), OTHER("Other") }
+enum class PayType(val label: String) {
+    CASH("Cash"), UPI("UPI"), CARD("Card"), CHEQUE("Cheque"), OTHER("Other");
+
+    companion object {
+        /** Saved form of the ticked types in Settings, e.g. "CASH,UPI,CHEQUE". */
+        fun encode(types: Set<PayType>): String = entries.filter { it in types }.joinToString(",") { it.name }
+
+        /** Unknown names are ignored; nothing valid => all types. */
+        fun decode(value: String?): Set<PayType> {
+            val parsed = value.orEmpty().split(',').mapNotNull { n -> entries.firstOrNull { it.name == n.trim() } }.toSet()
+            return parsed.ifEmpty { entries.toSet() }
+        }
+    }
+}
 
 /**
  * Expense Register entry, independent of daily entries and payments.
@@ -109,6 +152,7 @@ data class Expense(
     val payCash: Long,
     val payUpi: Long,
     val payCard: Long,
+    @ColumnInfo(defaultValue = "0") val payCheque: Long = 0,
     val payOther: Long,
     val note: String,
     val createdAt: Long,
@@ -116,11 +160,11 @@ data class Expense(
 
 /** Amount per payment type, only the non-zero ones, in PayType order. */
 fun Expense.split(): Map<PayType, Long> = linkedMapOf(
-    PayType.CASH to payCash, PayType.UPI to payUpi, PayType.CARD to payCard, PayType.OTHER to payOther,
+    PayType.CASH to payCash, PayType.UPI to payUpi, PayType.CARD to payCard, PayType.CHEQUE to payCheque, PayType.OTHER to payOther,
 ).filterValues { it != 0L }
 
 /** Total of the expense across all payment types. */
-fun Expense.total(): Long = payCash + payUpi + payCard + payOther
+fun Expense.total(): Long = payCash + payUpi + payCard + payCheque + payOther
 
 /** Small per-business key/value settings (e.g. how many months to keep). Travels with backups. */
 @Entity(tableName = "business_setting")

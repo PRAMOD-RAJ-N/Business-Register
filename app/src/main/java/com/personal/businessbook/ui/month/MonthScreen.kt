@@ -1,5 +1,9 @@
 package com.personal.businessbook.ui.month
 
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -72,7 +76,7 @@ private val CellWidth = 96.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MonthScreen(onOpenDay: (LocalDate) -> Unit, vm: MonthViewModel = viewModel(factory = AppViewModelFactory)) {
+fun MonthScreen(onOpenDay: (LocalDate) -> Unit, onDayReport: () -> Unit, vm: MonthViewModel = viewModel(factory = AppViewModelFactory)) {
     val state by vm.state.collectAsStateWithLifecycle()
     var tableView by rememberSaveable { mutableStateOf(true) }
 
@@ -92,6 +96,10 @@ fun MonthScreen(onOpenDay: (LocalDate) -> Unit, vm: MonthViewModel = viewModel(f
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             MonthSelector(state.month, state.available, vm::selectMonth, Modifier.padding(horizontal = 16.dp))
+            OutlinedButton(onClick = onDayReport, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Icon(Icons.Filled.DateRange, contentDescription = null)
+                Text("Day-wise report", modifier = Modifier.padding(start = 8.dp))
+            }
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val t = state.totals
                 StatCard("Business", Money.format(t.business), Modifier.weight(1f))

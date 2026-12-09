@@ -191,7 +191,7 @@ private fun ExpenseForm(state: ExpenseEditUiState, vm: ExpenseEditViewModel, onP
         }
 
         SectionTitle("Paid by")
-        PayType.entries.forEach { type ->
+        state.payTypes.forEach { type ->
             key(type) {
                 val checked = type in state.selected
                 Row(

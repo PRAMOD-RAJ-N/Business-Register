@@ -29,6 +29,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.personal.businessbook.ui.components.AppIcons
+import com.personal.businessbook.ui.day.DayReportScreen
 import com.personal.businessbook.ui.entry.EntryScreen
 import com.personal.businessbook.ui.expenses.ExpenseEditScreen
 import com.personal.businessbook.ui.expenses.ExpenseRegisterScreen
@@ -45,6 +46,7 @@ private object Routes {
     const val PAYMENTS = "payments"
     const val EXPENSES = "expenses"
     const val SETTINGS = "settings"
+    const val DAY_REPORT = "day-report"
     const val ENTRY = "entry/{date}"
     fun entry(date: LocalDate) = "entry/${date.toEpochDay()}"
     const val PAYMENT = "payment/{id}"
@@ -72,9 +74,6 @@ fun AppNav(onSwitchBusiness: () -> Unit) {
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val showTabs = tabs.any { it.route == route }
-
-    // Back from any tab goes to the business list.
-    BackHandler(enabled = showTabs, onBack = onSwitchBusiness)
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -107,7 +106,10 @@ fun AppNav(onSwitchBusiness: () -> Unit) {
                 HomeScreen(onOpenDay = { nav.navigate(Routes.entry(it)) }, onSwitchBusiness = onSwitchBusiness)
             }
             composable(Routes.MONTH) {
-                MonthScreen(onOpenDay = { nav.navigate(Routes.entry(it)) })
+                MonthScreen(
+                    onOpenDay = { nav.navigate(Routes.entry(it)) },
+                    onDayReport = { nav.navigate(Routes.DAY_REPORT) },
+                )
             }
             composable(Routes.PAYMENTS) {
                 PaymentsScreen(
@@ -120,6 +122,9 @@ fun AppNav(onSwitchBusiness: () -> Unit) {
                     onAdd = { nav.navigate(Routes.expense(0, it)) },
                     onOpen = { nav.navigate(Routes.expense(it, null)) },
                 )
+            }
+            composable(Routes.DAY_REPORT) {
+                DayReportScreen(onBack = { nav.popBackStack() }, onOpenDay = { nav.navigate(Routes.entry(it)) })
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen()
@@ -146,6 +151,9 @@ fun AppNav(onSwitchBusiness: () -> Unit) {
                 ExpenseEditScreen(onBack = { nav.popBackStack() })
             }
         }
+        // Back from any tab goes to the business list. Registered AFTER the NavHost so it takes priority
+        // over the NavHost's own back callback (which would otherwise pop e.g. Month back to Home).
+        BackHandler(enabled = showTabs, onBack = onSwitchBusiness)
     }
 }
 

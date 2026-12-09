@@ -6,6 +6,7 @@ import com.personal.businessbook.AppContainer
 import com.personal.businessbook.data.Account
 import com.personal.businessbook.data.AccountKind
 import com.personal.businessbook.data.DeletionPreview
+import com.personal.businessbook.data.PayType
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -33,6 +34,16 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun rename(account: Account, name: String) = viewModelScope.launch { repository.updateAccount(account.copy(name = name.trim())) }
     fun setActive(account: Account, active: Boolean) = viewModelScope.launch { repository.updateAccount(account.copy(isActive = active)) }
     fun move(account: Account, delta: Int) = viewModelScope.launch { repository.moveAccount(account, delta) }
+
+    /** Payment types offered in the Expenses tab; null while loading. */
+    val expensePayTypes: StateFlow<Set<PayType>?> =
+        repository.expensePayTypes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Ticks or unticks a type; the last ticked type cannot be unticked. */
+    fun setExpensePayType(type: PayType, enabled: Boolean) = viewModelScope.launch {
+        val current = repository.expensePayTypes()
+        repository.setExpensePayTypes(if (enabled) current + type else current - type)
+    }
 
     fun validateBusinessName(name: String): String? =
         container.registry.validateName(name, excludingId = container.session?.business?.id)

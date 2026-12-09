@@ -41,7 +41,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.businessbook.AppContainer
-import com.personal.businessbook.BuildConfigInfo
+import com.personal.businessbook.R
+import com.personal.businessbook.ui.components.AboutDeveloper
+import androidx.compose.ui.res.stringResource
 import com.personal.businessbook.data.PasswordCheck
 import com.personal.businessbook.data.ThemeMode
 import com.personal.businessbook.ui.AppViewModelFactory
@@ -171,14 +173,11 @@ fun AppSettingsScreen(onBack: () -> Unit, vm: AppSettingsViewModel = viewModel(f
                             "Use Back up below to keep a copy of all businesses.",
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Text(
-                        "Version ${BuildConfigInfo.versionName(context)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
                 }
             }
+
+            item { SectionTitle("About") }
+            item { AppSettingsCard { AboutDeveloper(appName = stringResource(R.string.app_name)) } }
         }
     }
 

@@ -7,6 +7,7 @@ import com.personal.businessbook.AppContainer
 import com.personal.businessbook.data.Account
 import com.personal.businessbook.data.AccountKind
 import com.personal.businessbook.data.DayWithAmounts
+import com.personal.businessbook.data.DetailLine
 import com.personal.businessbook.domain.Calculator
 import com.personal.businessbook.domain.DayInput
 import com.personal.businessbook.domain.DayResult
@@ -20,6 +21,12 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
+/** One line of the optional expense breakdown. [key] only identifies the row on screen. */
+data class ExpenseLine(val key: Long, val name: String = "", val amount: String = "", val isAdvance: Boolean = false) {
+    val isBlank: Boolean get() = name.isBlank() && amount.isBlank()
+    val isIncomplete: Boolean get() = !isBlank && (name.isBlank() || Money.parse(amount) == 0L)
+}
+
 data class EntryUiState(
     val loading: Boolean = true,
     val date: LocalDate = LocalDate.now(),
@@ -32,6 +39,10 @@ data class EntryUiState(
     val cashEdited: Boolean = false,
     /** accountId -> typed digits. */
     val amounts: Map<Long, String> = emptyMap(),
+    /** Expense details; added only when the user taps "Add in detail". When present, Expenses = their sum. */
+    val expenseLines: List<ExpenseLine> = emptyList(),
+    /** The Expenses value typed before details were added, shown as a guide ("still to add"). */
+    val expenseBeforeDetails: Long = 0,
     val upiAccounts: List<Account> = emptyList(),
     val otherAccounts: List<Account> = emptyList(),
     val message: String? = null,
@@ -64,7 +75,25 @@ data class EntryUiState(
     /** Only Cash may be negative; any other negative amount blocks saving (never auto-corrected). */
     val hasNegativeAmount: Boolean
         get() = Money.parse(business) < 0 || Money.parse(expense) < 0 ||
-            (upiAccounts + otherAccounts).any { Money.parse(amounts[it.id].orEmpty()) < 0 }
+            (upiAccounts + otherAccounts).any { Money.parse(amounts[it.id].orEmpty()) < 0 } ||
+            expenseLines.any { Money.parse(it.amount) < 0 }
+
+    val hasExpenseDetails: Boolean get() = expenseLines.isNotEmpty()
+
+    /** Part of the details marked as Advance. */
+    val advanceTotal: Long get() = expenseLines.filter { it.isAdvance }.sumOf { Money.parse(it.amount) }
+
+    /** Sum of the expense details. */
+    val detailsTotal: Long get() = expenseLines.sumOf { Money.parse(it.amount) }
+
+    /** A detail line with a name but no amount, or an amount but no name, blocks saving. */
+    val hasIncompleteDetail: Boolean get() = expenseLines.any { it.isIncomplete }
+
+    val canSave: Boolean get() = !hasNegativeAmount && !hasIncompleteDetail
+
+    /** Keeps Expenses equal to the details total while details exist, then refreshes auto Cash. */
+    fun withDetailsTotal(): EntryUiState =
+        (if (hasExpenseDetails) copy(expense = detailsTotal.takeIf { it != 0L }?.toString().orEmpty()) else this).withAutoCash()
 }
 
 class EntryViewModel(private val container: AppContainer, savedState: SavedStateHandle) : ViewModel() {
@@ -85,6 +114,35 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
 
     fun onBusiness(v: String) = _state.update { it.copy(business = v).withAutoCash() }
     fun onExpense(v: String) = _state.update { it.copy(expense = v).withAutoCash() }
+    /** Adds one empty detail line. Only this button creates details. */
+    fun addExpenseLine() = _state.update {
+        val key = (it.expenseLines.maxOfOrNull(ExpenseLine::key) ?: 0L) + 1
+        val before = if (it.hasExpenseDetails) it.expenseBeforeDetails else Money.parse(it.expense)
+        it.copy(expenseLines = it.expenseLines + ExpenseLine(key), expenseBeforeDetails = before).withDetailsTotal()
+    }
+
+    fun onExpenseLineName(key: Long, v: String) = _state.update {
+        it.copy(expenseLines = it.expenseLines.map { l -> if (l.key == key) l.copy(name = v) else l })
+    }
+
+    fun onExpenseLineAdvance(key: Long, advance: Boolean) = _state.update {
+        it.copy(expenseLines = it.expenseLines.map { l -> if (l.key == key) l.copy(isAdvance = advance) else l })
+    }
+
+    fun onExpenseLineAmount(key: Long, v: String) = _state.update {
+        it.copy(expenseLines = it.expenseLines.map { l -> if (l.key == key) l.copy(amount = v) else l }).withDetailsTotal()
+    }
+
+    /** Removing the last line makes Expenses typeable again, starting from the value typed before details. */
+    fun removeExpenseLine(key: Long) = _state.update {
+        val left = it.expenseLines.filterNot { l -> l.key == key }
+        if (left.isEmpty()) {
+            it.copy(expenseLines = left, expense = it.expenseBeforeDetails.takeIf { v -> v != 0L }?.toString().orEmpty(), expenseBeforeDetails = 0).withAutoCash()
+        } else {
+            it.copy(expenseLines = left).withDetailsTotal()
+        }
+    }
+
     fun onAmount(accountId: Long, v: String) = _state.update { it.copy(amounts = it.amounts + (accountId to v)).withAutoCash() }
 
     /** Typing in Cash switches off auto-fill for this entry. */
@@ -96,23 +154,29 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
 
     /**
      * Picking a date that already has a record opens that record (no duplicates).
-     * Picking a free date keeps what was typed and moves this entry to the new date.
+     * Picking a free date: from a saved day -> blank new entry; from an unsaved new entry -> keep typed values.
      */
     fun onDateSelected(date: LocalDate) {
         if (!Retention.isDateAllowed(date, LocalDate.now(), container.keepMonths.value) || date == _state.value.date) return
         viewModelScope.launch {
             val existing = repository.getDay(date)
-            if (existing != null) {
-                _state.value = fromRecord(date, existing, repository.allAccounts())
-                    .copy(message = "Opened the saved entry for ${date.format(MESSAGE_DATE)}")
-            } else {
-                _state.update { it.copy(date = date) }
+            when {
+                existing != null ->
+                    _state.value = fromRecord(date, existing, repository.allAccounts())
+                        .copy(message = "Opened the saved entry for ${date.format(MESSAGE_DATE)}")
+                // Moving away from a SAVED day: never carry its numbers (or its record) to another date.
+                _state.value.isExisting ->
+                    _state.value = fromRecord(date, null, repository.allAccounts())
+                        .copy(message = "No entry for ${date.format(MESSAGE_DATE)} — starting a new one")
+                // A new, unsaved entry: keep what was typed and just correct its date.
+                else -> _state.update { it.copy(date = date) }
             }
         }
     }
 
     fun save() {
         val s = _state.value
+        if (!s.canSave) return
         val input = s.input()
         viewModelScope.launch {
             repository.saveDay(
@@ -122,6 +186,7 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
                 expense = input.expense,
                 cash = input.cash,
                 amounts = input.upi + input.other,
+                expenseItems = s.expenseLines.filterNot { it.isBlank }.map { DetailLine(it.name.trim(), Money.parse(it.amount), it.isAdvance) },
             )
             _state.update { it.copy(finished = true) }
         }
@@ -149,6 +214,9 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
             expense = text(record?.entry?.expense),
             cash = text(record?.entry?.cash),
             amounts = saved.mapValues { (_, v) -> v.toString() },
+            expenseLines = record?.expenseItems.orEmpty().sortedBy { it.sortOrder }
+                .mapIndexed { i, item -> ExpenseLine(key = i + 1L, name = item.name, amount = item.amount.toString(), isAdvance = item.isAdvance) },
+            expenseBeforeDetails = record?.entry?.expense ?: 0L,
             upiAccounts = visible(AccountKind.UPI),
             otherAccounts = visible(AccountKind.OTHER),
         )

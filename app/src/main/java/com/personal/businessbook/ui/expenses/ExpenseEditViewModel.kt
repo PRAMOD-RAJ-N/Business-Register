@@ -32,6 +32,8 @@ data class ExpenseEditUiState(
     val date: LocalDate = LocalDate.now(),
     /** Typed amount per payment type (kept even when unticked, so re-ticking restores it). */
     val amounts: Map<PayType, String> = emptyMap(),
+    /** Payment types shown: those ticked in Settings, plus any this expense already uses. */
+    val payTypes: List<PayType> = PayType.entries,
     /** Payment types used; empty until the user picks one (new expenses). */
     val selected: Set<PayType> = emptySet(),
     val note: String = "",
@@ -63,6 +65,7 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
         val headArg = savedState.get<Long>("head") ?: -1L
         viewModelScope.launch {
             val today = LocalDate.now()
+            val enabled = repository.expensePayTypes()
             val existing = if (id != 0L) repository.getExpense(id) else null
             val headId = if (existing != null) existing.headId else headArg.takeIf { it >= 0L }
             val headName = headId?.let { h ->
@@ -85,10 +88,16 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
                     date = if (Retention.isDateAllowed(saved, today, container.keepMonths.value)) saved else today,
                     amounts = split.mapValues { it.value.toString() },
                     selected = split.keys,
+                    payTypes = PayType.entries.filter { it in enabled || it in split.keys },
                     note = existing.note.take(EXPENSE_NOTE_MAX),
                 )
             } else {
-                ExpenseEditUiState(loading = false, headId = headId, headName = headName, date = today)
+                val payTypes = PayType.entries.filter { it in enabled }
+                ExpenseEditUiState(
+                    loading = false, headId = headId, headName = headName, date = today, payTypes = payTypes,
+                    // Only one way to pay: tick it already.
+                    selected = payTypes.singleOrNull()?.let { setOf(it) } ?: emptySet(),
+                )
             }
         }
     }

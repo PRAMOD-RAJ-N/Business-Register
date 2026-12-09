@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
@@ -25,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.businessbook.BuildConfigInfo
 import com.personal.businessbook.data.Account
 import com.personal.businessbook.data.AccountKind
+import com.personal.businessbook.data.PayType
 import com.personal.businessbook.data.ThemeMode
 import com.personal.businessbook.ui.AppViewModelFactory
 import com.personal.businessbook.ui.components.SectionTitle
@@ -119,6 +122,16 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
                 onAdd = { dialog = NameDialog(AccountKind.EXPENSE, null) },
                 onRename = { dialog = NameDialog(AccountKind.EXPENSE, it) },
             )
+
+            item { SectionTitle("Expense payment types") }
+            item {
+                Text(
+                    "Ticked types are offered under \"Paid by\" when adding an expense.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            item { SettingsCard { ExpensePayTypesSetting(vm) } }
 
             item { SectionTitle("App settings") }
             item {
@@ -315,5 +328,26 @@ private fun KeepMonthsSetting(vm: SettingsViewModel) {
             },
             dismissButton = { TextButton(onClick = { preview = null }) { Text("Cancel") } },
         )
+    }
+}
+
+/** Tick boxes for the payment types shown in the Expenses tab. At least one stays ticked. */
+@Composable
+private fun ExpensePayTypesSetting(vm: SettingsViewModel) {
+    val enabled = vm.expensePayTypes.collectAsStateWithLifecycle().value ?: return
+    PayType.entries.forEach { type ->
+        val checked = type in enabled
+        // The last ticked type cannot be unticked.
+        val canChange = !checked || enabled.size > 1
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .toggleable(value = checked, enabled = canChange, role = Role.Checkbox, onValueChange = { vm.setExpensePayType(type, it) })
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = checked, onCheckedChange = null, enabled = canChange)
+            Text(type.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
+        }
     }
 }
