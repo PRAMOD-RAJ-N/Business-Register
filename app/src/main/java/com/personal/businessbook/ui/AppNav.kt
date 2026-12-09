@@ -27,18 +27,24 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.personal.businessbook.ui.components.AppIcons
 import com.personal.businessbook.ui.entry.EntryScreen
 import com.personal.businessbook.ui.home.HomeScreen
 import com.personal.businessbook.ui.month.MonthScreen
+import com.personal.businessbook.ui.payments.PaymentEditScreen
+import com.personal.businessbook.ui.payments.PaymentsScreen
 import com.personal.businessbook.ui.settings.SettingsScreen
 import java.time.LocalDate
 
 private object Routes {
     const val HOME = "home"
     const val MONTH = "month"
+    const val PAYMENTS = "payments"
     const val SETTINGS = "settings"
     const val ENTRY = "entry/{date}"
     fun entry(date: LocalDate) = "entry/${date.toEpochDay()}"
+    const val PAYMENT = "payment/{id}"
+    fun payment(id: Long) = "payment/$id"
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
@@ -46,6 +52,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab(Routes.HOME, "Home", Icons.Filled.Home),
     Tab(Routes.MONTH, "Month", Icons.Filled.DateRange),
+    Tab(Routes.PAYMENTS, "Payments", AppIcons.Payments),
     Tab(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
 )
 
@@ -89,6 +96,12 @@ fun AppNav() {
             composable(Routes.MONTH) {
                 MonthScreen(onOpenDay = { nav.navigate(Routes.entry(it)) })
             }
+            composable(Routes.PAYMENTS) {
+                PaymentsScreen(
+                    onAddPayment = { nav.navigate(Routes.payment(0)) },
+                    onOpenPayment = { nav.navigate(Routes.payment(it)) },
+                )
+            }
             composable(Routes.SETTINGS) {
                 SettingsScreen()
             }
@@ -97,6 +110,12 @@ fun AppNav() {
                 arguments = listOf(navArgument("date") { type = NavType.LongType }),
             ) {
                 EntryScreen(onBack = { nav.popBackStack() })
+            }
+            composable(
+                Routes.PAYMENT,
+                arguments = listOf(navArgument("id") { type = NavType.LongType }),
+            ) {
+                PaymentEditScreen(onBack = { nav.popBackStack() })
             }
         }
     }

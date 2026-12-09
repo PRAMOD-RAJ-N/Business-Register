@@ -1,0 +1,104 @@
+package com.personal.businessbook.ui.payments
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.personal.businessbook.AppContainer
+import com.personal.businessbook.data.AccountKind
+import com.personal.businessbook.domain.PaymentCalculator
+import com.personal.businessbook.domain.PaymentInput
+import com.personal.businessbook.domain.PaymentTotals
+import com.personal.businessbook.domain.Retention
+import com.personal.businessbook.ui.month.buildMonthState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import java.time.LocalDate
+import java.time.YearMonth
+
+/** One card on the Payments tab: a UPI account or Cash. */
+data class SourceBalance(
+    /** null = Cash. */
+    val accountId: Long?,
+    val name: String,
+    val collected: Long,
+    val paid: Long,
+) {
+    val remaining: Long get() = collected - paid
+}
+
+data class PaymentRow(
+    val id: Long,
+    val date: LocalDate,
+    val amount: Long,
+    /** null = Cash. */
+    val accountId: Long?,
+    /** "Cash" or the UPI account name. */
+    val sourceName: String,
+    val note: String,
+)
+
+data class PaymentsUiState(
+    val loading: Boolean,
+    val month: YearMonth,
+    val available: List<YearMonth>,
+    /** UPI accounts first (settings order), Cash last. */
+    val sources: List<SourceBalance>,
+    val total: PaymentTotals,
+    /** Latest first. */
+    val payments: List<PaymentRow>,
+)
+
+const val CASH_NAME = "Cash"
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
+    private val repository = container.repository
+
+    val state: StateFlow<PaymentsUiState> = container.selectedMonth
+        .flatMapLatest { month ->
+            combine(repository.observeMonth(month), repository.observePayments(month), repository.accounts) { entries, payments, accounts ->
+                val monthState = buildMonthState(month, entries, accounts)
+                val names = accounts.associate { it.id to it.name }
+                val paidIds = payments.mapNotNull { it.accountId }.toSet()
+                val upiIds = accounts
+                    .filter { it.kind == AccountKind.UPI && (it.isActive || it.id in paidIds || (monthState.totals.upiByAccount[it.id] ?: 0L) != 0L) }
+                    .map { it.id }
+                val rows = PaymentCalculator.bySource(
+                    upiAccountIds = upiIds,
+                    upiCollected = monthState.totals.upiByAccount,
+                    cashCollected = monthState.totals.cash,
+                    payments = payments.map { PaymentInput(it.accountId, it.amount) },
+                )
+                fun nameOf(id: Long?) = if (id == null) CASH_NAME else names[id] ?: "Account $id"
+                PaymentsUiState(
+                    loading = false,
+                    month = month,
+                    available = Retention.availableMonths(LocalDate.now()),
+                    sources = rows.map { SourceBalance(it.accountId, nameOf(it.accountId), it.collected, it.paid) },
+                    total = PaymentCalculator.total(rows),
+                    payments = payments.map {
+                        PaymentRow(it.id, LocalDate.ofEpochDay(it.date), it.amount, it.accountId, nameOf(it.accountId), it.note)
+                    },
+                )
+            }
+        }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            PaymentsUiState(
+                loading = true,
+                month = container.selectedMonth.value,
+                available = Retention.availableMonths(LocalDate.now()),
+                sources = emptyList(),
+                total = PaymentTotals(0, 0),
+                payments = emptyList(),
+            ),
+        )
+
+    fun selectMonth(month: YearMonth) {
+        container.selectedMonth.value = month
+    }
+}

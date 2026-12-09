@@ -1,16 +1,13 @@
 package com.personal.businessbook.report
 
-import android.content.Context
-import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
-import androidx.core.content.FileProvider
 import com.personal.businessbook.domain.Money
 import com.personal.businessbook.ui.month.MonthUiState
-import java.io.File
+import java.io.OutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -26,7 +23,7 @@ object PdfExporter {
     private val DayName = DateTimeFormatter.ofPattern("dd EEE")
     private val Today = DateTimeFormatter.ofPattern("dd MMM yyyy")
 
-    fun write(context: Context, state: MonthUiState): File {
+    fun render(state: MonthUiState, out: OutputStream) {
         val columns = reportColumns(state)
         val rows = state.days.sortedBy { it.date }
         val colW = (PAGE_W - 2 * MARGIN - DATE_W) / columns.size
@@ -97,21 +94,8 @@ object PdfExporter {
             doc.finishPage(page)
         }
 
-        val dir = File(context.cacheDir, "reports").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, "BusinessBook-${state.month}.pdf")
-        file.outputStream().use { doc.writeTo(it) }
+        doc.writeTo(out)
         doc.close()
-        return file
-    }
-
-    fun share(context: Context, file: File) {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val send = Intent(Intent.ACTION_SEND)
-            .setType("application/pdf")
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(Intent.createChooser(send, "Share report"))
     }
 
     private fun diffColor(v: Long): Int = when {

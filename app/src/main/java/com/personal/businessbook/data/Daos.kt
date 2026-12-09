@@ -91,3 +91,24 @@ abstract class EntryDao {
         return deleteEntriesBefore(cutoff)
     }
 }
+
+@Dao
+interface PaymentDao {
+    @Query("SELECT * FROM payment WHERE date BETWEEN :start AND :end ORDER BY date DESC, id DESC")
+    fun observeRange(start: Long, end: Long): Flow<List<Payment>>
+
+    @Query("SELECT * FROM payment WHERE id = :id")
+    suspend fun getById(id: Long): Payment?
+
+    @Insert
+    suspend fun insert(payment: Payment): Long
+
+    @Update
+    suspend fun update(payment: Payment)
+
+    @Query("DELETE FROM payment WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM payment WHERE date < :cutoff")
+    suspend fun deleteBefore(cutoff: Long): Int
+}

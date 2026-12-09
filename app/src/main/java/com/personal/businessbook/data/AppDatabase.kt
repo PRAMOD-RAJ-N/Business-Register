@@ -4,17 +4,20 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Account::class, DayEntry::class, DayAmount::class], version = 1, exportSchema = false)
+@Database(entities = [Account::class, DayEntry::class, DayAmount::class, Payment::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun entryDao(): EntryDao
+    abstract fun paymentDao(): PaymentDao
 
     companion object {
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "business_book.db")
                 .addCallback(SeedDefaults)
+                .addMigrations(MIGRATION_1_2)
                 .build()
     }
 
@@ -38,5 +41,19 @@ abstract class AppDatabase : RoomDatabase() {
                 )
             }
         }
+    }
+}
+
+/** v2 adds the Payments table. Existing daily entries are untouched. */
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `payment` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`date` INTEGER NOT NULL, `amount` INTEGER NOT NULL, `accountId` INTEGER, " +
+                "`note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`accountId`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_date` ON `payment` (`date`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_accountId` ON `payment` (`accountId`)")
     }
 }

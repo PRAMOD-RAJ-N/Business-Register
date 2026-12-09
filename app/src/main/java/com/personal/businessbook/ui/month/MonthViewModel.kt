@@ -47,7 +47,7 @@ class MonthViewModel(private val container: AppContainer) : ViewModel() {
 
     val state: StateFlow<MonthUiState> = container.selectedMonth
         .flatMapLatest { month -> repository.observeMonth(month).map { month to it } }
-        .combine(repository.accounts) { (month, entries), accounts -> build(month, entries, accounts) }
+        .combine(repository.accounts) { (month, entries), accounts -> buildMonthState(month, entries, accounts) }
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
@@ -65,25 +65,26 @@ class MonthViewModel(private val container: AppContainer) : ViewModel() {
     fun selectMonth(month: YearMonth) {
         container.selectedMonth.value = month
     }
+}
 
-    private fun build(month: YearMonth, entries: List<DayWithAmounts>, accounts: List<Account>): MonthUiState {
-        val kindOf = accounts.associate { it.id to it.kind }
-        val days = entries.map { e ->
-            val upi = e.amounts.filter { kindOf[it.accountId] == AccountKind.UPI }.associate { it.accountId to it.amount }
-            val other = e.amounts.filter { kindOf[it.accountId] == AccountKind.OTHER }.associate { it.accountId to it.amount }
-            val input = DayInput(e.entry.business, e.entry.expense, e.entry.cash, upi, other)
-            DayRow(LocalDate.ofEpochDay(e.entry.date), input, Calculator.day(input))
-        }
-        val usedIds = entries.flatMap { e -> e.amounts.filter { it.amount != 0L }.map { it.accountId } }.toSet()
-        fun columns(kind: AccountKind) = accounts.filter { it.kind == kind && (it.isActive || it.id in usedIds) }
-        return MonthUiState(
-            loading = false,
-            month = month,
-            available = Retention.availableMonths(LocalDate.now()),
-            upiColumns = columns(AccountKind.UPI),
-            otherColumns = columns(AccountKind.OTHER),
-            days = days,
-            totals = Calculator.month(days.map { it.input }),
-        )
+/** Turns raw month records into calculated rows and totals. Shared with the Payments tab. */
+fun buildMonthState(month: YearMonth, entries: List<DayWithAmounts>, accounts: List<Account>): MonthUiState {
+    val kindOf = accounts.associate { it.id to it.kind }
+    val days = entries.map { e ->
+        val upi = e.amounts.filter { kindOf[it.accountId] == AccountKind.UPI }.associate { it.accountId to it.amount }
+        val other = e.amounts.filter { kindOf[it.accountId] == AccountKind.OTHER }.associate { it.accountId to it.amount }
+        val input = DayInput(e.entry.business, e.entry.expense, e.entry.cash, upi, other)
+        DayRow(LocalDate.ofEpochDay(e.entry.date), input, Calculator.day(input))
     }
+    val usedIds = entries.flatMap { e -> e.amounts.filter { it.amount != 0L }.map { it.accountId } }.toSet()
+    fun columns(kind: AccountKind) = accounts.filter { it.kind == kind && (it.isActive || it.id in usedIds) }
+    return MonthUiState(
+        loading = false,
+        month = month,
+        available = Retention.availableMonths(LocalDate.now()),
+        upiColumns = columns(AccountKind.UPI),
+        otherColumns = columns(AccountKind.OTHER),
+        days = days,
+        totals = Calculator.month(days.map { it.input }),
+    )
 }

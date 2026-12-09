@@ -4,6 +4,8 @@ Offline personal daily business register for Android (Kotlin, Jetpack Compose, R
 
 - Balance = Business − Expenses; UPI + Cash must equal Balance; difference shown as Short/Excess.
 - Other payment types (Party amount, Scale coin, …) are recorded separately with monthly totals.
+- Payments tab: record money paid from a UPI account or Cash; per account Remaining = Collected − Paid (per month).
+- Month and Payments reports can be shared or downloaded as PDF.
 - Keeps current + previous month only; older entries are deleted automatically.
 - No internet permission, no cloud backup. All data stays on the phone.
 

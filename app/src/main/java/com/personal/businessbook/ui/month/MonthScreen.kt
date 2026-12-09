@@ -1,6 +1,5 @@
 package com.personal.businessbook.ui.month
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,15 +17,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -37,13 +32,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,13 +54,11 @@ import com.personal.businessbook.ui.components.DifferenceLabel
 import com.personal.businessbook.ui.components.EmptyState
 import com.personal.businessbook.ui.components.MonthSelector
 import com.personal.businessbook.ui.components.MonthTitle
+import com.personal.businessbook.ui.components.PdfActions
 import com.personal.businessbook.ui.components.StatCard
 import com.personal.businessbook.ui.theme.AmountStyle
 import com.personal.businessbook.ui.theme.BoldAmount
 import com.personal.businessbook.ui.theme.differenceColor
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -82,27 +73,16 @@ private val CellWidth = 96.dp
 fun MonthScreen(onOpenDay: (LocalDate) -> Unit, vm: MonthViewModel = viewModel(factory = AppViewModelFactory)) {
     val state by vm.state.collectAsStateWithLifecycle()
     var tableView by rememberSaveable { mutableStateOf(true) }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Monthly report") },
                 actions = {
-                    IconButton(
+                    PdfActions(
+                        fileName = "BusinessBook-${state.month}.pdf",
                         enabled = !state.loading && state.days.isNotEmpty(),
-                        onClick = {
-                            scope.launch {
-                                runCatching {
-                                    val file = withContext(Dispatchers.IO) { PdfExporter.write(context, state) }
-                                    PdfExporter.share(context, file)
-                                }.onFailure {
-                                    Toast.makeText(context, "Could not create PDF", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                    ) { Icon(Icons.Filled.Share, contentDescription = "Share PDF") }
+                    ) { out -> PdfExporter.render(state, out) }
                 },
             )
         },

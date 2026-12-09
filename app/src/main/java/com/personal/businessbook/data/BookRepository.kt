@@ -8,6 +8,7 @@ import java.time.YearMonth
 class BookRepository(db: AppDatabase) {
     private val accountDao = db.accountDao()
     private val entryDao = db.entryDao()
+    private val paymentDao = db.paymentDao()
 
     val accounts: Flow<List<Account>> = accountDao.observeAll()
 
@@ -40,8 +41,27 @@ class BookRepository(db: AppDatabase) {
     suspend fun deleteDay(entryId: Long) = entryDao.deleteDay(entryId)
 
     /** Removes everything older than the previous calendar month. */
-    suspend fun purgeOld(today: LocalDate = LocalDate.now()): Int =
-        entryDao.deleteBefore(Retention.cutoffDate(today).toEpochDay())
+    suspend fun purgeOld(today: LocalDate = LocalDate.now()): Int {
+        val cutoff = Retention.cutoffDate(today).toEpochDay()
+        paymentDao.deleteBefore(cutoff)
+        return entryDao.deleteBefore(cutoff)
+    }
+
+    fun observePayments(month: YearMonth): Flow<List<Payment>> =
+        paymentDao.observeRange(month.atDay(1).toEpochDay(), month.atEndOfMonth().toEpochDay())
+
+    suspend fun getPayment(id: Long): Payment? = paymentDao.getById(id)
+
+    /** [accountId] null = Cash. */
+    suspend fun savePayment(id: Long, date: LocalDate, amount: Long, accountId: Long?, note: String) {
+        val payment = Payment(
+            id = id, date = date.toEpochDay(), amount = amount, accountId = accountId,
+            note = note.trim(), createdAt = System.currentTimeMillis(),
+        )
+        if (id == 0L) paymentDao.insert(payment) else paymentDao.update(payment)
+    }
+
+    suspend fun deletePayment(id: Long) = paymentDao.delete(id)
 
     suspend fun addAccount(kind: AccountKind, name: String) {
         accountDao.insert(Account(kind = kind, name = name.trim(), sortOrder = accountDao.maxSortOrder(kind) + 1))

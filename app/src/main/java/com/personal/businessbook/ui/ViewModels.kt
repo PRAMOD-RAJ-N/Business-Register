@@ -9,6 +9,8 @@ import com.personal.businessbook.AppContainer
 import com.personal.businessbook.BusinessBookApp
 import com.personal.businessbook.ui.entry.EntryViewModel
 import com.personal.businessbook.ui.month.MonthViewModel
+import com.personal.businessbook.ui.payments.PaymentEditViewModel
+import com.personal.businessbook.ui.payments.PaymentsViewModel
 import com.personal.businessbook.ui.settings.SettingsViewModel
 
 private fun CreationExtras.container(): AppContainer =
@@ -19,4 +21,6 @@ val AppViewModelFactory = viewModelFactory {
     initializer { MonthViewModel(container()) }
     initializer { EntryViewModel(container(), createSavedStateHandle()) }
     initializer { SettingsViewModel(container()) }
+    initializer { PaymentsViewModel(container()) }
+    initializer { PaymentEditViewModel(container(), createSavedStateHandle()) }
 }

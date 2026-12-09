@@ -138,7 +138,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
                     Text(
                         "All data is stored only on this phone. The app has no internet access and no cloud backup.\n\n" +
                             "Only the current and previous month are kept; older entries are deleted automatically. " +
-                            "Use Share PDF on the Month screen to keep a copy.",
+                            "Use Share or Download PDF on the Month and Payments tabs to keep a copy.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(

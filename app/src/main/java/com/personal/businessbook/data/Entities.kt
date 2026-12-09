@@ -61,3 +61,23 @@ data class DayWithAmounts(
     @Relation(parentColumn = "id", entityColumn = "entryId")
     val amounts: List<DayAmount>,
 )
+
+/**
+ * Money paid out from a UPI account or Cash. Kept separate from daily entries.
+ * [accountId] null = paid from Cash. [date] is LocalDate.toEpochDay().
+ */
+@Entity(
+    tableName = "payment",
+    foreignKeys = [
+        ForeignKey(entity = Account::class, parentColumns = ["id"], childColumns = ["accountId"]),
+    ],
+    indices = [Index("date"), Index("accountId")],
+)
+data class Payment(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: Long,
+    val amount: Long,
+    val accountId: Long?,
+    val note: String,
+    val createdAt: Long,
+)
