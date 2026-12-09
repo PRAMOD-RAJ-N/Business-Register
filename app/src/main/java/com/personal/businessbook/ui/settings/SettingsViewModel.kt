@@ -10,8 +10,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.personal.businessbook.data.PasswordCheck
 
-class SettingsViewModel(container: AppContainer) : ViewModel() {
+class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     private val repository = container.repository
     private val settings = container.settings
 
@@ -38,6 +41,20 @@ class SettingsViewModel(container: AppContainer) : ViewModel() {
     fun move(account: Account, delta: Int) = viewModelScope.launch { repository.moveAccount(account, delta) }
     fun setTheme(mode: ThemeMode) = settings.setTheme(mode)
     fun setAppLock(enabled: Boolean) = settings.setAppLock(enabled)
+
+    val passwordEnabled: StateFlow<Boolean> = container.security.enabled
+
+    /** Checks the current business password (counts toward the wrong-attempt wait). */
+    suspend fun checkPassword(password: String): PasswordCheck =
+        withContext(Dispatchers.Default) { container.security.check(password) }
+
+    /** Turns the business password on, or changes it. The user stays unlocked for this session. */
+    suspend fun savePassword(password: String) {
+        withContext(Dispatchers.Default) { container.security.setPassword(password) }
+        container.passwordUnlocked = true
+    }
+
+    fun disablePassword() = container.security.disable()
 
     companion object {
         const val MAX_NAME = 30

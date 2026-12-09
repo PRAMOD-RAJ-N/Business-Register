@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.personal.businessbook.data.AppDatabase
 import com.personal.businessbook.data.BookRepository
+import com.personal.businessbook.data.SecurityStore
 import com.personal.businessbook.data.SettingsStore
 import com.personal.businessbook.domain.Retention
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,12 +28,16 @@ class BusinessBookApp : Application() {
 class AppContainer(context: Context) {
     val repository = BookRepository(AppDatabase.build(context))
     val settings = SettingsStore(context)
+    val security = SecurityStore(context)
 
     /** Month shown on Home and Month screens (shared so both stay in sync). */
     val selectedMonth = MutableStateFlow(YearMonth.now())
 
     /** Unlocked for this app process; survives screen rotation. */
     var unlocked by mutableStateOf(false)
+
+    /** Business password entered for this app process. */
+    var passwordUnlocked by mutableStateOf(false)
 
     /** Called on app start: if the month list rolled over, jump back to the current month. */
     fun ensureValidMonth(today: LocalDate = LocalDate.now()) {

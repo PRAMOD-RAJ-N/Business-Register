@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import com.personal.businessbook.data.ThemeMode
 import com.personal.businessbook.ui.AppNav
 import com.personal.businessbook.ui.LockScreen
+import com.personal.businessbook.ui.PasswordLockScreen
 import com.personal.businessbook.ui.theme.BusinessBookTheme
 import kotlinx.coroutines.launch
 
@@ -35,6 +36,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val themeMode by container.settings.theme.collectAsStateWithLifecycle()
             val lockEnabled by container.settings.appLock.collectAsStateWithLifecycle()
+            val passwordEnabled by container.security.enabled.collectAsStateWithLifecycle()
             val dark = when (themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
@@ -47,8 +49,13 @@ class MainActivity : FragmentActivity() {
                 onDispose { }
             }
             BusinessBookTheme(darkTheme = dark) {
-                if (lockEnabled && !container.unlocked) LockScreen(onUnlock = ::authenticate)
-                else AppNav()
+                // 1) phone fingerprint/PIN (if on), 2) business password (if on), then the app.
+                when {
+                    lockEnabled && !container.unlocked -> LockScreen(onUnlock = ::authenticate)
+                    passwordEnabled && !container.passwordUnlocked ->
+                        PasswordLockScreen(container.security, onUnlocked = { container.passwordUnlocked = true })
+                    else -> AppNav()
+                }
             }
         }
     }
@@ -58,6 +65,7 @@ class MainActivity : FragmentActivity() {
         // Re-lock if the app was in the background for more than 30 seconds.
         if (stoppedAt > 0 && !authInProgress && SystemClock.elapsedRealtime() - stoppedAt > RELOCK_AFTER_MS) {
             container.unlocked = false
+            container.passwordUnlocked = false
         }
         stoppedAt = 0L
         container.ensureValidMonth()

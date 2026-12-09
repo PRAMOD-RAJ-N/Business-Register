@@ -21,6 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +64,8 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
     val theme by vm.theme.collectAsStateWithLifecycle()
     val appLock by vm.appLock.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<NameDialog?>(null) }
+    val passwordEnabled by vm.passwordEnabled.collectAsStateWithLifecycle()
+    var passwordDialog by remember { mutableStateOf<PasswordDialog?>(null) }
     val context = LocalContext.current
     val lockAvailable = remember {
         BiometricManager.from(context).canAuthenticate(BIOMETRIC_WEAK or DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
@@ -139,6 +142,24 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
                         }
                         Switch(checked = appLock && lockAvailable, onCheckedChange = vm::setAppLock, enabled = lockAvailable)
                     }
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Business password")
+                            Text(
+                                "Asked every time the app opens, after the phone lock",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = passwordEnabled,
+                            onCheckedChange = { on -> passwordDialog = if (on) PasswordDialog.Enable else PasswordDialog.Disable },
+                        )
+                    }
+                    if (passwordEnabled) {
+                        TextButton(onClick = { passwordDialog = PasswordDialog.Change }) { Text("Change password") }
+                    }
                 }
             }
 
@@ -161,6 +182,8 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
             }
         }
     }
+
+    passwordDialog?.let { PasswordDialogs(it, vm, onClose = { passwordDialog = null }) }
 
     dialog?.let { d ->
         NameDialogView(
