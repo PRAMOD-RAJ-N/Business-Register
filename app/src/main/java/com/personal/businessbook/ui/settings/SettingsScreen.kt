@@ -18,6 +18,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
+import com.personal.businessbook.domain.Retention
+import com.personal.businessbook.data.DeletionPreview
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -84,6 +89,8 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
                     }
                 }
             }
+            item { SectionTitle("Keep data for") }
+            item { SettingsCard { KeepMonthsSetting(vm) } }
             accountSection(
                 title = "UPI accounts",
                 hint = "UPI + Cash must equal the day's Balance.",
@@ -235,4 +242,78 @@ private fun NameDialogView(
         confirmButton = { TextButton(onClick = { onConfirm(name) }, enabled = error == null) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** "Keep data for [−] 2 months [+]" with a warning before anything is deleted. */
+@Composable
+private fun KeepMonthsSetting(vm: SettingsViewModel) {
+    val saved by vm.keepMonths.collectAsStateWithLifecycle()
+    var months by remember(saved) { mutableStateOf(saved) }
+    var preview by remember { mutableStateOf<DeletionPreview?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Text(
+        "Months kept, including the current month. Older daily entries, payments and expenses are deleted automatically.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+        OutlinedButton(onClick = { months-- }, enabled = !busy && months > Retention.MIN_MONTHS) { Text("−") }
+        Text(
+            if (months == 1) "1 month" else "$months months",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        OutlinedButton(onClick = { months++ }, enabled = !busy && months < Retention.MAX_MONTHS) { Text("+") }
+    }
+    if (months != saved) {
+        Row(Modifier.padding(top = 4.dp)) {
+            TextButton(onClick = { months = saved }, enabled = !busy) { Text("Cancel") }
+            Button(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        val p = vm.deletionPreview(months)
+                        if (months < saved && p.total > 0) preview = p
+                        else vm.applyKeepMonths(months)
+                        busy = false
+                    }
+                },
+            ) { Text("Apply") }
+        }
+    }
+
+    preview?.let { p ->
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy")
+        AlertDialog(
+            onDismissRequest = { preview = null },
+            title = { Text("Delete older data?") },
+            text = {
+                Column {
+                    Text(
+                        "Keeping only $months ${if (months == 1) "month" else "months"} will permanently delete " +
+                            "${p.entries} daily entries, ${p.payments} payments and ${p.expenses} expenses" +
+                            (p.oldest?.let { " from ${it.format(fmt)}" } ?: "") + " to ${p.lastDeletedDay.format(fmt)}.",
+                    )
+                    Text(
+                        "This cannot be undone. Take a backup first (App settings → Back up now) if you may need it.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = months
+                    preview = null
+                    busy = true
+                    scope.launch { vm.applyKeepMonths(target); busy = false }
+                }) { Text("Delete and apply", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { preview = null }) { Text("Cancel") } },
+        )
+    }
 }

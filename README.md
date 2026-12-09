@@ -12,7 +12,7 @@ Offline personal daily business register for Android (Kotlin, Jetpack Compose, R
 - Month, Payments and Expenses reports can be shared or downloaded as PDF.
 - Multiple businesses: each business has its own database (entries, payments, expenses, accounts). The business list opens after the locks; existing data becomes "My Business".
 - Business password (optional) asked after the phone lock; encrypted backup/restore of all businesses (AES-256, protected by the business password) from App settings.
-- Keeps current + previous month only; older entries are deleted automatically.
+- Keep data for 1–24 months, set per business in Settings (default 2 = current + previous month); older entries are deleted automatically, with a warning showing what will be deleted when the setting is reduced.
 - No internet permission, no cloud backup. All data stays on the phone.
 
 ## Build

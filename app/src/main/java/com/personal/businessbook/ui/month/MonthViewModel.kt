@@ -45,16 +45,16 @@ class MonthViewModel(private val container: AppContainer) : ViewModel() {
 
     private val repository = container.repository
 
-    val state: StateFlow<MonthUiState> = container.selectedMonth
-        .flatMapLatest { month -> repository.observeMonth(month).map { month to it } }
-        .combine(repository.accounts) { (month, entries), accounts -> buildMonthState(month, entries, accounts) }
+    val state: StateFlow<MonthUiState> = container.monthAndKeep
+        .flatMapLatest { (month, keep) -> repository.observeMonth(month).map { Triple(month, keep, it) } }
+        .combine(repository.accounts) { (month, keep, entries), accounts -> buildMonthState(month, entries, accounts, keep) }
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             MonthUiState(
                 loading = true,
                 month = container.selectedMonth.value,
-                available = Retention.availableMonths(LocalDate.now()),
+                available = Retention.availableMonths(LocalDate.now(), container.keepMonths.value),
                 upiColumns = emptyList(),
                 otherColumns = emptyList(),
                 days = emptyList(),
@@ -68,7 +68,12 @@ class MonthViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 /** Turns raw month records into calculated rows and totals. Shared with the Payments tab. */
-fun buildMonthState(month: YearMonth, entries: List<DayWithAmounts>, accounts: List<Account>): MonthUiState {
+fun buildMonthState(
+    month: YearMonth,
+    entries: List<DayWithAmounts>,
+    accounts: List<Account>,
+    keepMonths: Int = Retention.DEFAULT_MONTHS,
+): MonthUiState {
     val kindOf = accounts.associate { it.id to it.kind }
     val days = entries.map { e ->
         val upi = e.amounts.filter { kindOf[it.accountId] == AccountKind.UPI }.associate { it.accountId to it.amount }
@@ -81,7 +86,7 @@ fun buildMonthState(month: YearMonth, entries: List<DayWithAmounts>, accounts: L
     return MonthUiState(
         loading = false,
         month = month,
-        available = Retention.availableMonths(LocalDate.now()),
+        available = Retention.availableMonths(LocalDate.now(), keepMonths),
         upiColumns = columns(AccountKind.UPI),
         otherColumns = columns(AccountKind.OTHER),
         days = days,

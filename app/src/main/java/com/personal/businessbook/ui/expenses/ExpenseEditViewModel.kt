@@ -51,7 +51,7 @@ data class ExpenseEditUiState(
             (headId != null || name.isNotBlank())
 }
 
-class ExpenseEditViewModel(container: AppContainer, savedState: SavedStateHandle) : ViewModel() {
+class ExpenseEditViewModel(private val container: AppContainer, savedState: SavedStateHandle) : ViewModel() {
 
     private val repository = container.repository
     private val _state = MutableStateFlow(ExpenseEditUiState())
@@ -81,7 +81,7 @@ class ExpenseEditViewModel(container: AppContainer, savedState: SavedStateHandle
                     headId = headId,
                     headName = headName,
                     name = if (headId == null) existing.name.take(EXPENSE_NAME_MAX) else "",
-                    date = if (Retention.isDateAllowed(saved, today)) saved else today,
+                    date = if (Retention.isDateAllowed(saved, today, container.keepMonths.value)) saved else today,
                     amounts = split.mapValues { it.value.toString() },
                     selected = split.keys,
                     note = existing.note.take(EXPENSE_NOTE_MAX),
@@ -102,7 +102,7 @@ class ExpenseEditViewModel(container: AppContainer, savedState: SavedStateHandle
         _state.update { it.copy(selected = if (checked) it.selected + type else it.selected - type) }
 
     fun onDateSelected(date: LocalDate) {
-        if (!Retention.isDateAllowed(date, LocalDate.now())) return
+        if (!Retention.isDateAllowed(date, LocalDate.now(), container.keepMonths.value)) return
         _state.update { it.copy(date = date) }
     }
 

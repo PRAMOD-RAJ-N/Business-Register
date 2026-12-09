@@ -10,6 +10,8 @@ class BookRepository(db: AppDatabase) {
     private val entryDao = db.entryDao()
     private val paymentDao = db.paymentDao()
     private val expenseDao = db.expenseDao()
+    private val settingDao = db.businessSettingDao()
+    private val retentionDao = db.retentionDao()
 
     val accounts: Flow<List<Account>> = accountDao.observeAll()
 
@@ -42,11 +44,31 @@ class BookRepository(db: AppDatabase) {
     suspend fun deleteDay(entryId: Long) = entryDao.deleteDay(entryId)
 
     /** Removes everything older than the previous calendar month. */
-    suspend fun purgeOld(today: LocalDate = LocalDate.now()): Int {
-        val cutoff = Retention.cutoffDate(today).toEpochDay()
+    suspend fun purgeOld(today: LocalDate = LocalDate.now(), keepMonths: Int = Retention.DEFAULT_MONTHS): Int {
+        val cutoff = Retention.cutoffDate(today, keepMonths).toEpochDay()
         paymentDao.deleteBefore(cutoff)
         expenseDao.deleteBefore(cutoff)
         return entryDao.deleteBefore(cutoff)
+    }
+
+    /** How many months this business keeps (default 2). */
+    suspend fun keepMonths(): Int =
+        Retention.clamp(settingDao.get(KEY_KEEP_MONTHS)?.toIntOrNull() ?: Retention.DEFAULT_MONTHS)
+
+    suspend fun setKeepMonths(months: Int) =
+        settingDao.put(BusinessSetting(KEY_KEEP_MONTHS, Retention.clamp(months).toString()))
+
+    /** What would be deleted if only [keepMonths] were kept. */
+    suspend fun deletionPreview(keepMonths: Int, today: LocalDate = LocalDate.now()): DeletionPreview {
+        val cutoff = Retention.cutoffDate(today, keepMonths)
+        val c = cutoff.toEpochDay()
+        return DeletionPreview(
+            entries = retentionDao.entriesBefore(c),
+            payments = retentionDao.paymentsBefore(c),
+            expenses = retentionDao.expensesBefore(c),
+            oldest = retentionDao.oldestDate()?.let(LocalDate::ofEpochDay),
+            lastDeletedDay = cutoff.minusDays(1),
+        )
     }
 
     fun observePayments(month: YearMonth): Flow<List<Payment>> =
@@ -107,4 +129,19 @@ class BookRepository(db: AppDatabase) {
         list.add(to, list.removeAt(from))
         accountDao.update(list.mapIndexed { i, a -> a.copy(sortOrder = i) })
     }
+
+    private companion object {
+        const val KEY_KEEP_MONTHS = "keep_months"
+    }
+}
+
+data class DeletionPreview(
+    val entries: Int,
+    val payments: Int,
+    val expenses: Int,
+    /** Oldest date currently stored, if any. */
+    val oldest: LocalDate?,
+    val lastDeletedDay: LocalDate,
+) {
+    val total: Int get() = entries + payments + expenses
 }

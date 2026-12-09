@@ -8,21 +8,23 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** Schema version of each business database. Backups record it so a newer backup is never restored into an older app. */
-const val DB_VERSION = 3
+const val DB_VERSION = 4
 
-@Database(entities = [Account::class, DayEntry::class, DayAmount::class, Payment::class, Expense::class], version = DB_VERSION, exportSchema = false)
+@Database(entities = [Account::class, DayEntry::class, DayAmount::class, Payment::class, Expense::class, BusinessSetting::class], version = DB_VERSION, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun entryDao(): EntryDao
     abstract fun paymentDao(): PaymentDao
     abstract fun expenseDao(): ExpenseDao
+    abstract fun businessSettingDao(): BusinessSettingDao
+    abstract fun retentionDao(): RetentionDao
 
     companion object {
         /** Opens one business's database file ([dbName] from the business registry). */
         fun build(context: Context, dbName: String): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, dbName)
                 .addCallback(SeedDefaults)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 
@@ -81,5 +83,14 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
         listOf("Vegetable", "Gas", "Ration").forEachIndexed { i, name ->
             db.execSQL("INSERT INTO account (kind, name, sortOrder, isActive) VALUES ('EXPENSE', ?, ?, 1)", arrayOf(name, i))
         }
+    }
+}
+
+/** v4 adds per-business settings (how many months to keep). Existing data is untouched. */
+private val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `business_setting` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))"
+        )
     }
 }

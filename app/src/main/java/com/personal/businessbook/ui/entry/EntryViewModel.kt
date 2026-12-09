@@ -61,7 +61,7 @@ data class EntryUiState(
     fun withAutoCash(): EntryUiState = if (cashEdited) this else copy(cash = autoCash.takeIf { it > 0 }?.toString().orEmpty())
 }
 
-class EntryViewModel(container: AppContainer, savedState: SavedStateHandle) : ViewModel() {
+class EntryViewModel(private val container: AppContainer, savedState: SavedStateHandle) : ViewModel() {
 
     private val repository = container.repository
     private val _state = MutableStateFlow(EntryUiState())
@@ -70,7 +70,7 @@ class EntryViewModel(container: AppContainer, savedState: SavedStateHandle) : Vi
     init {
         val requested = savedState.get<Long>("date")?.let(LocalDate::ofEpochDay) ?: LocalDate.now()
         val today = LocalDate.now()
-        val date = if (Retention.isDateAllowed(requested, today)) requested else today
+        val date = if (Retention.isDateAllowed(requested, today, container.keepMonths.value)) requested else today
         viewModelScope.launch {
             val existing = repository.getDay(date)
             _state.value = fromRecord(date, existing, repository.allAccounts())
@@ -93,7 +93,7 @@ class EntryViewModel(container: AppContainer, savedState: SavedStateHandle) : Vi
      * Picking a free date keeps what was typed and moves this entry to the new date.
      */
     fun onDateSelected(date: LocalDate) {
-        if (!Retention.isDateAllowed(date, LocalDate.now()) || date == _state.value.date) return
+        if (!Retention.isDateAllowed(date, LocalDate.now(), container.keepMonths.value) || date == _state.value.date) return
         viewModelScope.launch {
             val existing = repository.getDay(date)
             if (existing != null) {

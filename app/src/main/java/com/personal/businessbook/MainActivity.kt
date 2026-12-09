@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.personal.businessbook.data.ThemeMode
 import com.personal.businessbook.ui.AppNav
 import com.personal.businessbook.ui.LocalBusinessName
+import com.personal.businessbook.ui.LocalKeepMonths
 import com.personal.businessbook.ui.businesses.BusinessListScreen
 import com.personal.businessbook.ui.settings.AppSettingsScreen
 import androidx.compose.runtime.CompositionLocalProvider
@@ -75,9 +76,11 @@ class MainActivity : FragmentActivity() {
                             // Screens of one business. Their ViewModels live in the business session
                             // and are discarded when switching business.
                             key(session) {
+                                val keepMonths by container.keepMonths.collectAsStateWithLifecycle()
                                 CompositionLocalProvider(
                                     LocalViewModelStoreOwner provides session,
                                     LocalBusinessName provides session.business.name,
+                                    LocalKeepMonths provides keepMonths,
                                 ) {
                                     AppNav(onSwitchBusiness = container::closeBusiness)
                                 }

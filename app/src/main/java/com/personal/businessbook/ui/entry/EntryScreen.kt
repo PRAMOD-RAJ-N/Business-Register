@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.businessbook.domain.Money
 import com.personal.businessbook.domain.Retention
+import com.personal.businessbook.ui.LocalKeepMonths
 import com.personal.businessbook.ui.AppViewModelFactory
 import com.personal.businessbook.ui.components.AmountField
 import com.personal.businessbook.ui.components.AmountRow
@@ -238,14 +239,15 @@ private fun TotalsBar(state: EntryUiState, onSave: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EntryDatePicker(initial: LocalDate, onDismiss: () -> Unit, onPicked: (LocalDate) -> Unit) {
+    val keepMonths = LocalKeepMonths.current
     val today = LocalDate.now()
     val pickerState = rememberDatePickerState(
         initialSelectedDateMillis = initial.toEpochDay() * DAY_MS,
         selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long) =
-                Retention.isDateAllowed(LocalDate.ofEpochDay(Math.floorDiv(utcTimeMillis, DAY_MS)), today)
+                Retention.isDateAllowed(LocalDate.ofEpochDay(Math.floorDiv(utcTimeMillis, DAY_MS)), today, keepMonths)
 
-            override fun isSelectableYear(year: Int) = year in (today.year - 1)..today.year
+            override fun isSelectableYear(year: Int) = year in (today.year - 2)..today.year
         },
     )
     DatePickerDialog(

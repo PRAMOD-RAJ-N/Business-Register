@@ -9,6 +9,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -52,12 +60,31 @@ fun MonthSelector(
         IconButton(onClick = { older?.let(onSelect) }, enabled = older != null) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month")
         }
-        Text(
-            month.format(MonthTitle),
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.titleMedium,
-        )
+        // Tap the month name to jump to any kept month.
+        var open by remember { mutableStateOf(false) }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            TextButton(onClick = { open = true }, enabled = available.size > 1) {
+                Text(
+                    month.format(MonthTitle) + if (available.size > 1) "  ▾" else "",
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                available.forEach { m ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                m.format(MonthTitle),
+                                fontWeight = if (m == month) FontWeight.Bold else null,
+                            )
+                        },
+                        onClick = { open = false; onSelect(m) },
+                    )
+                }
+            }
+        }
         IconButton(onClick = { newer?.let(onSelect) }, enabled = newer != null) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month")
         }

@@ -30,4 +30,21 @@ class RetentionTest {
         assertFalse(Retention.isDateAllowed(LocalDate.of(2026, 10, 31), today))
         assertFalse(Retention.isDateAllowed(today.plusDays(1), today))
     }
+
+    @Test
+    fun configurableMonths() {
+        assertEquals(listOf(YearMonth.of(2026, 12)), Retention.availableMonths(today, 1))
+        assertEquals(LocalDate.of(2026, 12, 1), Retention.cutoffDate(today, 1))
+        assertEquals(12, Retention.availableMonths(today, 12).size)
+        assertEquals(YearMonth.of(2026, 1), Retention.availableMonths(today, 12).last())
+        assertEquals(LocalDate.of(2025, 1, 1), Retention.cutoffDate(today, 24))
+        assertTrue(Retention.isDateAllowed(LocalDate.of(2026, 1, 15), today, 12))
+        assertFalse(Retention.isDateAllowed(LocalDate.of(2025, 12, 31), today, 12))
+    }
+
+    @Test
+    fun monthsAreClamped() {
+        assertEquals(1, Retention.availableMonths(today, 0).size)
+        assertEquals(24, Retention.availableMonths(today, 99).size)
+    }
 }

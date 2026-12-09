@@ -121,3 +121,10 @@ fun Expense.split(): Map<PayType, Long> = linkedMapOf(
 
 /** Total of the expense across all payment types. */
 fun Expense.total(): Long = payCash + payUpi + payCard + payOther
+
+/** Small per-business key/value settings (e.g. how many months to keep). Travels with backups. */
+@Entity(tableName = "business_setting")
+data class BusinessSetting(
+    @PrimaryKey val key: String,
+    val value: String,
+)

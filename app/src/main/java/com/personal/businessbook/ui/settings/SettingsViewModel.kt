@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.personal.businessbook.AppContainer
 import com.personal.businessbook.data.Account
 import com.personal.businessbook.data.AccountKind
+import com.personal.businessbook.data.DeletionPreview
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -37,6 +38,12 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         container.registry.validateName(name, excludingId = container.session?.business?.id)
 
     fun renameBusiness(name: String) = container.renameOpenBusiness(name)
+
+    val keepMonths: StateFlow<Int> = container.keepMonths
+
+    suspend fun deletionPreview(months: Int): DeletionPreview = repository.deletionPreview(months)
+
+    suspend fun applyKeepMonths(months: Int) = container.changeKeepMonths(months)
 
     companion object {
         const val MAX_NAME = 30

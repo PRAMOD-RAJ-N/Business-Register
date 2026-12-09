@@ -18,7 +18,9 @@ import com.personal.businessbook.domain.Retention
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -69,6 +71,12 @@ class AppContainer(private val context: Context) {
     /** Month shown on Home / Month / Payments / Expenses (shared so they stay in sync). */
     val selectedMonth = MutableStateFlow(YearMonth.now())
 
+    /** Months kept by the open business (Settings → Keep data for). */
+    val keepMonths = MutableStateFlow(Retention.DEFAULT_MONTHS)
+
+    /** Selected month together with the keep setting, so month lists update when either changes. */
+    val monthAndKeep: Flow<Pair<YearMonth, Int>> = combine(selectedMonth, keepMonths) { m, k -> m to k }
+
     /** Phone lock passed for this app process; survives screen rotation. */
     var unlocked by mutableStateOf(false)
 
@@ -79,14 +87,34 @@ class AppContainer(private val context: Context) {
         closeBusiness()
         val opened = BusinessSession(business, AppDatabase.build(context, business.dbName))
         selectedMonth.value = YearMonth.now()
+        keepMonths.value = Retention.DEFAULT_MONTHS
         session = opened
-        scope.launch { runCatching { opened.repository.purgeOld() } }
+        scope.launch {
+            runCatching {
+                val keep = opened.repository.keepMonths()
+                if (session === opened) {
+                    keepMonths.value = keep
+                    ensureValidMonth()
+                }
+                opened.repository.purgeOld(keepMonths = keep)
+            }
+        }
     }
 
     /** Back to the business list. Closes the database. */
     fun closeBusiness() {
         session?.close()
         session = null
+    }
+
+    /** Saves a new keep setting for the open business and deletes anything older. */
+    suspend fun changeKeepMonths(months: Int) {
+        val repo = session?.repository ?: return
+        val keep = Retention.clamp(months)
+        repo.setKeepMonths(keep)
+        keepMonths.value = keep
+        repo.purgeOld(keepMonths = keep)
+        ensureValidMonth()
     }
 
     fun renameOpenBusiness(name: String) {
@@ -97,7 +125,7 @@ class AppContainer(private val context: Context) {
 
     /** Called on app start: if the month list rolled over, jump back to the current month. */
     fun ensureValidMonth(today: LocalDate = LocalDate.now()) {
-        if (selectedMonth.value !in Retention.availableMonths(today)) {
+        if (selectedMonth.value !in Retention.availableMonths(today, keepMonths.value)) {
             selectedMonth.value = YearMonth.from(today)
         }
     }

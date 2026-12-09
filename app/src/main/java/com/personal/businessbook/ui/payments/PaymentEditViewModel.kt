@@ -41,7 +41,7 @@ data class PaymentEditUiState(
     fun isSelected(option: PaymentSourceOption): Boolean = sourceChosen && accountId == option.accountId
 }
 
-class PaymentEditViewModel(container: AppContainer, savedState: SavedStateHandle) : ViewModel() {
+class PaymentEditViewModel(private val container: AppContainer, savedState: SavedStateHandle) : ViewModel() {
 
     private val repository = container.repository
     private val _state = MutableStateFlow(PaymentEditUiState())
@@ -69,7 +69,7 @@ class PaymentEditViewModel(container: AppContainer, savedState: SavedStateHandle
                 PaymentEditUiState(
                     loading = false,
                     id = existing.id,
-                    date = if (Retention.isDateAllowed(saved, today)) saved else today,
+                    date = if (Retention.isDateAllowed(saved, today, container.keepMonths.value)) saved else today,
                     amount = existing.amount.toString(),
                     sourceChosen = true,
                     accountId = existing.accountId,
@@ -87,7 +87,7 @@ class PaymentEditViewModel(container: AppContainer, savedState: SavedStateHandle
     fun onSource(option: PaymentSourceOption) = _state.update { it.copy(sourceChosen = true, accountId = option.accountId) }
 
     fun onDateSelected(date: LocalDate) {
-        if (!Retention.isDateAllowed(date, LocalDate.now())) return
+        if (!Retention.isDateAllowed(date, LocalDate.now(), container.keepMonths.value)) return
         _state.update { it.copy(date = date) }
     }
 

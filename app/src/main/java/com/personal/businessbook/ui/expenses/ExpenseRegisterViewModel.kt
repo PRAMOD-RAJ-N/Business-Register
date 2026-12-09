@@ -67,8 +67,8 @@ const val OTHER_EXPENSES_TITLE = "Other expenses"
 class ExpenseRegisterViewModel(private val container: AppContainer) : ViewModel() {
     private val repository = container.repository
 
-    val state: StateFlow<ExpenseRegisterUiState> = container.selectedMonth
-        .flatMapLatest { month ->
+    val state: StateFlow<ExpenseRegisterUiState> = container.monthAndKeep
+        .flatMapLatest { (month, keep) ->
             combine(repository.observeExpenses(month), repository.accounts) { expenses, accounts ->
                 val heads = accounts.filter { it.kind == AccountKind.EXPENSE }
                 val headName = heads.associate { it.id to it.name }
@@ -91,7 +91,7 @@ class ExpenseRegisterViewModel(private val container: AppContainer) : ViewModel(
                 ExpenseRegisterUiState(
                     loading = false,
                     month = month,
-                    available = Retention.availableMonths(LocalDate.now()),
+                    available = Retention.availableMonths(LocalDate.now(), keep),
                     sections = sections,
                     other = ExpenseSection(null, OTHER_EXPENSES_TITLE, true, totals.otherTotal, items.filter { it.headId == null }),
                     monthTotal = totals.monthTotal,
@@ -104,7 +104,7 @@ class ExpenseRegisterViewModel(private val container: AppContainer) : ViewModel(
             ExpenseRegisterUiState(
                 loading = true,
                 month = container.selectedMonth.value,
-                available = Retention.availableMonths(LocalDate.now()),
+                available = Retention.availableMonths(LocalDate.now(), container.keepMonths.value),
                 sections = emptyList(),
                 other = ExpenseSection(null, OTHER_EXPENSES_TITLE, true, 0L, emptyList()),
                 monthTotal = 0L,

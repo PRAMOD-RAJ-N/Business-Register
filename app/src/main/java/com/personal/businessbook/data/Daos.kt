@@ -133,3 +133,28 @@ interface ExpenseDao {
     @Query("DELETE FROM expense WHERE date < :cutoff")
     suspend fun deleteBefore(cutoff: Long): Int
 }
+
+@Dao
+interface BusinessSettingDao {
+    @Query("SELECT value FROM business_setting WHERE `key` = :key")
+    suspend fun get(key: String): String?
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun put(setting: BusinessSetting)
+}
+
+/** How much data would be deleted before [cutoff] (epoch day). */
+@Dao
+interface RetentionDao {
+    @Query("SELECT COUNT(*) FROM day_entry WHERE date < :cutoff")
+    suspend fun entriesBefore(cutoff: Long): Int
+
+    @Query("SELECT COUNT(*) FROM payment WHERE date < :cutoff")
+    suspend fun paymentsBefore(cutoff: Long): Int
+
+    @Query("SELECT COUNT(*) FROM expense WHERE date < :cutoff")
+    suspend fun expensesBefore(cutoff: Long): Int
+
+    @Query("SELECT MIN(d) FROM (SELECT MIN(date) AS d FROM day_entry UNION ALL SELECT MIN(date) FROM payment UNION ALL SELECT MIN(date) FROM expense)")
+    suspend fun oldestDate(): Long?
+}
