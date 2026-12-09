@@ -109,11 +109,15 @@ class CalculatorTest {
     }
 
     @Test
-    fun upiMoreThanBalanceGivesNegativeExpectedButZeroAutoCash() {
-        assertEquals(-2_000L, Calculator.expectedCash(70_000, 20_000, upiTotal = 52_000))
-        assertEquals(0L, Calculator.autoCash(70_000, 20_000, upiTotal = 52_000))
-        val r = Calculator.day(day(70_000, 20_000, cash = 0, upi = mapOf(1L to 52_000L)))
-        assertEquals(2_000L, r.difference)
+    fun onlineMoreThanBalanceGivesNegativeCashAndStillMatches() {
+        // Balance 51,519 - Online 51,524 = Cash -5
+        assertEquals(-5L, Calculator.expectedCash(51_519, 0, upiTotal = 51_524))
+        assertEquals(-5L, Calculator.autoCash(51_519, 0, upiTotal = 51_524))
+        val r = Calculator.day(day(51_519, 0, cash = -5, upi = mapOf(1L to 51_524L)))
+        assertEquals(0L, r.difference)
+        // Negative cash counts in the month total
+        val m = Calculator.month(listOf(day(51_519, 0, -5, upi = mapOf(1L to 51_524L)), day(1_000, 0, 1_000)))
+        assertEquals(995L, m.cash)
     }
 
     @Test

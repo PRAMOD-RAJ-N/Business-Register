@@ -191,6 +191,7 @@ private fun EntryForm(state: EntryUiState, vm: EntryViewModel, onPickDate: () ->
             state.cash,
             vm::onCash,
             imeAction = if (lastIsOther) ImeAction.Next else ImeAction.Done,
+            allowNegative = true,
         )
         if (state.cashEdited && Money.parse(state.cash) != state.autoCash) {
             TextButton(onClick = vm::useAutoCash) { Text("Use ${Money.format(state.autoCash)} (auto)") }
@@ -228,10 +229,18 @@ private fun TotalsBar(state: EntryUiState, onSave: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Difference", style = MaterialTheme.typography.labelSmall)
-                    DifferenceLabel(r.difference)
+                    if (state.hasNegativeAmount) {
+                        Text(
+                            "Only Cash can be negative. Fix the red amount.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else {
+                        Text("Difference", style = MaterialTheme.typography.labelSmall)
+                        DifferenceLabel(r.difference)
+                    }
                 }
-                Button(onClick = onSave) { Text("Save", style = MaterialTheme.typography.labelLarge.merge(BoldAmount)) }
+                Button(onClick = onSave, enabled = !state.hasNegativeAmount) { Text("Save", style = MaterialTheme.typography.labelLarge.merge(BoldAmount)) }
             }
         }
     }

@@ -41,6 +41,6 @@ object Money {
         return digits.trimStart('0').ifEmpty { "0" }
     }
 
-    /** Empty or invalid text counts as 0. */
-    fun parse(text: String): Long = sanitizeInput(text).toLongOrNull() ?: 0L
+    /** Value of an amount field: plain number or a +/− sum ("2000+3000-500"). Empty counts as 0. */
+    fun parse(text: String): Long = AmountExpression.evaluate(text)
 }

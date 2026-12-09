@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.personal.businessbook.AppContainer
 import com.personal.businessbook.data.PayType
 import com.personal.businessbook.data.split
+import com.personal.businessbook.domain.AmountExpression
 import com.personal.businessbook.domain.Money
 import com.personal.businessbook.domain.Retention
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -96,7 +97,7 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
     fun onNote(v: String) = _state.update { it.copy(note = v.replace('\n', ' ').take(EXPENSE_NOTE_MAX)) }
 
     fun onAmount(type: PayType, v: String) =
-        _state.update { it.copy(amounts = it.amounts + (type to Money.sanitizeInput(v))) }
+        _state.update { it.copy(amounts = it.amounts + (type to AmountExpression.sanitize(v))) }
 
     fun onToggle(type: PayType, checked: Boolean) =
         _state.update { it.copy(selected = if (checked) it.selected + type else it.selected - type) }

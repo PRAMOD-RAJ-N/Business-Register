@@ -59,7 +59,12 @@ data class EntryUiState(
     val autoCash: Long get() = Calculator.autoCash(Money.parse(business), Money.parse(expense), upiTotal)
 
     /** Re-fills Cash from the other fields unless the user typed their own value. */
-    fun withAutoCash(): EntryUiState = if (cashEdited) this else copy(cash = autoCash.takeIf { it > 0 }?.toString().orEmpty())
+    fun withAutoCash(): EntryUiState = if (cashEdited) this else copy(cash = autoCash.takeIf { it != 0L }?.toString().orEmpty())
+
+    /** Only Cash may be negative; any other negative amount blocks saving (never auto-corrected). */
+    val hasNegativeAmount: Boolean
+        get() = Money.parse(business) < 0 || Money.parse(expense) < 0 ||
+            (upiAccounts + otherAccounts).any { Money.parse(amounts[it.id].orEmpty()) < 0 }
 }
 
 class EntryViewModel(private val container: AppContainer, savedState: SavedStateHandle) : ViewModel() {

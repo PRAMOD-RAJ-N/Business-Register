@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personal.businessbook.AppContainer
 import com.personal.businessbook.data.AccountKind
+import com.personal.businessbook.domain.AmountExpression
 import com.personal.businessbook.domain.Money
 import com.personal.businessbook.domain.Retention
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,7 +83,7 @@ class PaymentEditViewModel(private val container: AppContainer, savedState: Save
         }
     }
 
-    fun onAmount(v: String) = _state.update { it.copy(amount = Money.sanitizeInput(v)) }
+    fun onAmount(v: String) = _state.update { it.copy(amount = AmountExpression.sanitize(v)) }
     fun onNote(v: String) = _state.update { it.copy(note = v.replace('\n', ' ').take(PAYMENT_NOTE_MAX)) }
     fun onSource(option: PaymentSourceOption) = _state.update { it.copy(sourceChosen = true, accountId = option.accountId) }
 

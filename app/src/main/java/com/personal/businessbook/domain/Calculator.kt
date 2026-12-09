@@ -55,8 +55,8 @@ object Calculator {
     /** Cash that should be in hand: Balance - all UPI. Negative when UPI is more than Balance. */
     fun expectedCash(business: Long, expense: Long, upiTotal: Long): Long = balance(business, expense) - upiTotal
 
-    /** Value auto-filled into the Cash field: expected cash, but never below 0. */
-    fun autoCash(business: Long, expense: Long, upiTotal: Long): Long = maxOf(0L, expectedCash(business, expense, upiTotal))
+    /** Value auto-filled into the Cash field: exactly Balance − Online, negative allowed (like a calculator). */
+    fun autoCash(business: Long, expense: Long, upiTotal: Long): Long = expectedCash(business, expense, upiTotal)
 
     fun day(input: DayInput): DayResult {
         val balance = balance(input.business, input.expense)

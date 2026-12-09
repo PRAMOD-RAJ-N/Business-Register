@@ -17,6 +17,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import com.personal.businessbook.domain.AmountExpression
+import com.personal.businessbook.ui.theme.LocalStatusColors
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -144,11 +151,12 @@ fun DifferenceLabel(diff: Long, modifier: Modifier = Modifier) {
     )
 }
 
-/** Shows 18500 as 18,500 while the field keeps plain digits. */
+/** Shows 18500 as 18,500 (and each number in a sum) while the field keeps plain digits. */
 object IndianGroupingTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val raw = text.text
-        val grouped = Money.groupIndian(raw)
+        // Group each number separately: 200000+3000 -> 2,00,000+3,000
+        val grouped = Regex("\\d+").replace(raw) { Money.groupIndian(it.value) }
         val origToTrans = IntArray(raw.length + 1)
         val transToOrig = IntArray(grouped.length + 1)
         var o = 0
@@ -168,7 +176,11 @@ object IndianGroupingTransformation : VisualTransformation {
     }
 }
 
-/** Rupee amount field: digits only, number keypad, Indian grouping. Empty = 0. */
+/**
+ * Rupee amount field that works like a calculator: digits with + and − ("2000+3000-500" = ₹4,500).
+ * Small + / − buttons appear while the field is focused, so any keyboard works.
+ * Negative results are shown in red; when [allowNegative] is false they are flagged as an error.
+ */
 @Composable
 fun AmountField(
     label: String,
@@ -176,18 +188,56 @@ fun AmountField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     imeAction: ImeAction = ImeAction.Next,
+    allowNegative: Boolean = false,
 ) {
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    var focused by remember { mutableStateOf(false) }
+    val result = AmountExpression.evaluate(value)
+    val negative = result < 0
+    val error = negative && !allowNegative
+
+    fun update(newValue: TextFieldValue) {
+        val clean = AmountExpression.sanitize(newValue.text)
+        val cursor = if (clean == newValue.text) newValue.selection else TextRange(clean.length)
+        field = TextFieldValue(clean, cursor)
+        if (clean != value) onValueChange(clean)
+    }
+
+    fun insertOperator(op: Char) {
+        val sel = field.selection
+        update(TextFieldValue(field.text.substring(0, sel.min) + op + field.text.substring(sel.max), TextRange(sel.min + 1)))
+    }
+
     OutlinedTextField(
-        value = value,
-        onValueChange = { onValueChange(Money.sanitizeInput(it)) },
+        value = field,
+        onValueChange = ::update,
         label = { Text(label) },
         prefix = { Text("₹ ") },
         placeholder = { Text("0") },
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge.merge(AmountStyle),
+        isError = error,
+        textStyle = MaterialTheme.typography.bodyLarge.merge(AmountStyle).let {
+            if (negative) it.copy(color = LocalStatusColors.current.short) else it
+        },
+        supportingText = when {
+            error -> ({ Text("Can't be negative (= ${Money.format(result)})") })
+            AmountExpression.isExpression(value) -> ({ Text("= ${Money.format(result)}", style = BoldAmount) })
+            else -> null
+        },
+        trailingIcon = if (focused) ({
+            Row {
+                TextButton(onClick = { insertOperator('+') }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(40.dp)) {
+                    Text("+", style = MaterialTheme.typography.titleLarge)
+                }
+                TextButton(onClick = { insertOperator('-') }, contentPadding = PaddingValues(0.dp), modifier = Modifier.width(40.dp)) {
+                    Text("−", style = MaterialTheme.typography.titleLarge)
+                }
+            }
+        }) else null,
         visualTransformation = IndianGroupingTransformation,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
     )
 }
 
