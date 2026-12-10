@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.personal.businessbook.data.BookRepository
 import com.personal.businessbook.data.PayType
+import com.personal.businessbook.data.pays
 import com.personal.businessbook.data.backup.BackupContents
 import com.personal.businessbook.data.backup.BackupCrypto
 import com.personal.businessbook.data.backup.BackupException
@@ -53,7 +54,7 @@ class BackupScenarioTest {
             val upi = r.accountNamed("Online Account 1").id
             r.saveDay(0, day, 10_000, 1_000, -5, mapOf(upi to 9_005))
             r.savePayment(0, day, 500, upi, "rent")
-            r.saveExpense(0, day, null, "Plumber", mapOf(PayType.CASH to 100, PayType.UPI to 50), "")
+            r.saveExpense(0, day, null, "Plumber", r.pays(PayType.CASH to 100, PayType.UPI to 50), "")
             r.setKeepMonths(5)
         }
         write(second.dbName) { r -> r.saveDay(0, day, 222, 0, 222, emptyMap()) }
@@ -114,15 +115,15 @@ class BackupScenarioTest {
             assertNull(r.getDay(day.plusDays(1)))
             assertEquals("rent", r.observePayments(YearMonth.from(day)).first().single().note)
             val e = r.observeExpenses(YearMonth.from(day)).first().single()
-            assertEquals("Plumber", e.name)
-            assertEquals(150L, e.payCash + e.payUpi)
+            assertEquals("Plumber", e.expense.name)
+            assertEquals(150L, e.total)
             assertEquals(5, r.keepMonths())
         }
         read(list[1].dbName) { r -> assertEquals(222L, r.getDay(day)!!.entry.business) }
         // Never-opened business: opens empty with seeded accounts.
         read(list[2].dbName) { r ->
             assertNull(r.getDay(day))
-            assertEquals(9, r.allAccounts().size)
+            assertEquals(15, r.allAccounts().size)
         }
         // No temp files left behind.
         assertTrue(ctx.getDatabasePath("x").parentFile!!.listFiles()!!.none { it.name.endsWith(".restore-tmp") })
@@ -223,7 +224,7 @@ class BackupScenarioTest {
         assertEquals(listOf("Old"), c.registry.businesses.value.map { it.name })
         read("business_7.db") { r ->
             assertEquals(4321L, r.getDay(day)!!.entry.business)
-            assertEquals(3, r.allAccounts().size) // starter expense names added by 2->3
+            assertEquals(9, r.allAccounts().size) // starter expense names (2->3) + 6 payment options (7->8)
         }
     }
 }

@@ -5,8 +5,8 @@ import com.personal.businessbook.data.AccountKind
 import com.personal.businessbook.data.AppDatabase
 import com.personal.businessbook.data.BookRepository
 import com.personal.businessbook.data.PayType
-import com.personal.businessbook.data.split
-import com.personal.businessbook.data.total
+import com.personal.businessbook.data.byType
+import com.personal.businessbook.data.pays
 import com.personal.businessbook.domain.ExpenseCalculator
 import com.personal.businessbook.domain.ExpenseInput
 import com.personal.businessbook.domain.PaymentCalculator
@@ -184,38 +184,38 @@ class RepositoryScenarioTest {
         val veg = repo.accountNamed("Vegetable").id
         val gas = repo.accountNamed("Gas").id
 
-        repo.saveExpense(0, d1, veg, "ignored for heads", mapOf(PayType.CASH to 200, PayType.UPI to 100), "  weekly ")
-        repo.saveExpense(0, d2, gas, "", mapOf(PayType.CARD to 900), "")
-        repo.saveExpense(0, d2, null, "  Plumber  ", mapOf(PayType.OTHER to 350), "")
-        repo.saveExpense(0, d1, veg, "", mapOf(PayType.CASH to 50, PayType.UPI to 25, PayType.CARD to 15, PayType.OTHER to 10), "")
+        repo.saveExpense(0, d1, veg, "ignored for heads", repo.pays(PayType.CASH to 200, PayType.UPI to 100), "  weekly ")
+        repo.saveExpense(0, d2, gas, "", repo.pays(PayType.CARD to 900), "")
+        repo.saveExpense(0, d2, null, "  Plumber  ", repo.pays(PayType.OTHER to 350), "")
+        repo.saveExpense(0, d1, veg, "", repo.pays(PayType.CASH to 50, PayType.UPI to 25, PayType.CARD to 15, PayType.OTHER to 10), "")
 
         val list = repo.observeExpenses(month).first()
         assertEquals(4, list.size)
-        assertEquals(list.sortedWith(compareBy({ it.date }, { it.id })), list) // oldest first
+        assertEquals(list.sortedWith(compareBy({ it.expense.date }, { it.expense.id })), list) // oldest first
         val first = list.first()
-        assertEquals("", first.name) // name only kept for one-off expenses
-        assertEquals("weekly", first.note)
-        assertEquals(mapOf(PayType.CASH to 200L, PayType.UPI to 100L), first.split())
-        assertEquals(300L, first.total())
-        val plumber = list.first { it.headId == null }
+        assertEquals("", first.expense.name) // name only kept for one-off expenses
+        assertEquals("weekly", first.expense.note)
+        assertEquals(mapOf(PayType.CASH to 200L, PayType.UPI to 100L), repo.byType(first))
+        assertEquals(300L, first.total)
+        val plumber = list.first { it.expense.headId == null }.expense
         assertEquals("Plumber", plumber.name)
-        assertEquals(100L, list.last { it.headId == veg }.total())
+        assertEquals(100L, list.last { it.expense.headId == veg }.total)
 
-        var totals = ExpenseCalculator.totals(list.map { ExpenseInput(it.headId, it.total()) })
+        var totals = ExpenseCalculator.totals(list.map { ExpenseInput(it.expense.headId, it.total) })
         assertEquals(mapOf(veg to 400L, gas to 900L), totals.byHead)
         assertEquals(350L, totals.otherTotal)
         assertEquals(1_650L, totals.monthTotal)
 
         // Edit: Gas now paid part cash, part card.
-        val gasExpense = list.first { it.headId == gas }
-        repo.saveExpense(gasExpense.id, d2, gas, "", mapOf(PayType.CASH to 400, PayType.CARD to 600), "split")
+        val gasExpense = list.first { it.expense.headId == gas }.expense
+        repo.saveExpense(gasExpense.id, d2, gas, "", repo.pays(PayType.CASH to 400, PayType.CARD to 600), "split")
         val edited = repo.getExpense(gasExpense.id)!!
-        assertEquals(mapOf(PayType.CASH to 400L, PayType.CARD to 600L), edited.split())
-        assertEquals(0L, edited.payUpi)
+        assertEquals(mapOf(PayType.CASH to 400L, PayType.CARD to 600L), repo.byType(edited))
+        assertEquals(1_000L, edited.total)
 
         repo.deleteExpense(plumber.id)
         assertNull(repo.getExpense(plumber.id))
-        totals = ExpenseCalculator.totals(repo.observeExpenses(month).first().map { ExpenseInput(it.headId, it.total()) })
+        totals = ExpenseCalculator.totals(repo.observeExpenses(month).first().map { ExpenseInput(it.expense.headId, it.total) })
         assertEquals(0L, totals.otherTotal)
         assertEquals(1_400L, totals.monthTotal)
     }
@@ -266,7 +266,7 @@ class RepositoryScenarioTest {
         val upi1 = repo.accountNamed("Online Account 1").id
         repo.saveDay(0, d1, 900, 100, 300, mapOf(upi1 to 500))
         repo.savePayment(0, d1, 50, null, "x")
-        repo.saveExpense(0, d1, null, "Tea", mapOf(PayType.CASH to 20), "")
+        repo.saveExpense(0, d1, null, "Tea", repo.pays(PayType.CASH to 20), "")
         repo.setKeepMonths(6)
         db.close()
 
@@ -274,8 +274,8 @@ class RepositoryScenarioTest {
         repo = BookRepository(db)
         assertEquals(500L, repo.getDay(d1)!!.amounts.single().amount)
         assertEquals(1, repo.observePayments(month).first().size)
-        assertEquals("Tea", repo.observeExpenses(month).first().single().name)
+        assertEquals("Tea", repo.observeExpenses(month).first().single().expense.name)
         assertEquals(6, repo.keepMonths())
-        assertEquals(9, repo.allAccounts().size) // not seeded twice
+        assertEquals(15, repo.allAccounts().size) // not seeded twice (9 + 6 payment options)
     }
 }

@@ -127,6 +127,7 @@ private fun DayDetails(state: DayReportUiState, onOpenDay: (LocalDate) -> Unit) 
                 )
             } else {
                 e.expenseItems.forEach { item ->
+                    val label = if (item.detail.isBlank()) item.name else "${item.name} · ${item.detail}"
                     if (item.isAdvance) {
                         Row(
                             Modifier
@@ -137,12 +138,12 @@ private fun DayDetails(state: DayReportUiState, onOpenDay: (LocalDate) -> Unit) 
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(item.name, style = MaterialTheme.typography.bodyMedium, color = AdvanceColors.content, modifier = Modifier.weight(1f))
+                            Text(label, style = MaterialTheme.typography.bodyMedium, color = AdvanceColors.content, modifier = Modifier.weight(1f))
                             AdvanceTag(Modifier.padding(horizontal = 8.dp))
                             Text(Money.format(item.amount), style = MaterialTheme.typography.bodyMedium.merge(BoldAmount), color = AdvanceColors.content)
                         }
                     } else {
-                        AmountRow(item.name, Money.format(item.amount))
+                        AmountRow(label, Money.format(item.amount))
                     }
                 }
                 AmountRow("Total of details", Money.format(e.expenseItems.sumOf { it.amount }), bold = true)

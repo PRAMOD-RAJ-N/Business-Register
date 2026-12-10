@@ -38,7 +38,12 @@ data class PaymentRow(
     /** "Cash" or the UPI account name. */
     val sourceName: String,
     val note: String,
-)
+    /** Optional "Paid by" payment option name (Cheque, Online transfer…); null = not given. */
+    val payMethodName: String? = null,
+) {
+    /** "MNG" or "MNG · by Cheque". */
+    val sourceLabel: String get() = if (payMethodName == null) sourceName else "$sourceName · by $payMethodName"
+}
 
 data class PaymentsUiState(
     val loading: Boolean,
@@ -80,7 +85,10 @@ class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
                     sources = rows.map { SourceBalance(it.accountId, nameOf(it.accountId), it.collected, it.paid) },
                     total = PaymentCalculator.total(rows),
                     payments = payments.map {
-                        PaymentRow(it.id, LocalDate.ofEpochDay(it.date), it.amount, it.accountId, nameOf(it.accountId), it.note)
+                        PaymentRow(
+                            it.id, LocalDate.ofEpochDay(it.date), it.amount, it.accountId, nameOf(it.accountId), it.note,
+                            payMethodName = it.payMethodId?.let { m -> names[m] ?: "Payment" },
+                        )
                     },
                 )
             }

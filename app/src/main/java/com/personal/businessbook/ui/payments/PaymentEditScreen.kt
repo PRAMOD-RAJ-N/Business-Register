@@ -66,6 +66,7 @@ import com.personal.businessbook.domain.Retention
 import com.personal.businessbook.ui.LocalKeepMonths
 import com.personal.businessbook.ui.AppViewModelFactory
 import com.personal.businessbook.ui.components.AmountField
+import com.personal.businessbook.ui.components.PayMethodChips
 import com.personal.businessbook.ui.components.SectionTitle
 import com.personal.businessbook.ui.theme.BoldAmount
 import java.time.LocalDate
@@ -183,6 +184,15 @@ private fun PaymentForm(state: PaymentEditUiState, vm: PaymentEditViewModel, onP
                     )
                 }
             }
+        }
+
+        if (state.payMethods.isNotEmpty()) {
+            SectionTitle("Paid by (optional)")
+            PayMethodChips(
+                methods = state.payMethods,
+                selectedId = state.payMethodId,
+                onClick = vm::onPayMethod,
+            )
         }
 
         OutlinedTextField(

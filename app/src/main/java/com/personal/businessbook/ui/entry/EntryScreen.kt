@@ -1,5 +1,7 @@
 package com.personal.businessbook.ui.entry
 
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import com.personal.businessbook.ui.components.AdvanceColors
 import androidx.compose.material3.Checkbox
 import androidx.compose.ui.semantics.Role
@@ -322,6 +324,9 @@ private fun ExpenseDetails(state: EntryUiState, vm: EntryViewModel) {
                             Icon(Icons.Filled.Close, contentDescription = "Remove expense ${i + 1}", modifier = Modifier.size(18.dp))
                         }
                     }
+                    if (state.payMethods.isNotEmpty()) {
+                        LineMethodPicker(i, line, state, onPick = { vm.onExpenseLineMethod(line.key, it) })
+                    }
                 }
                 TextButton(onClick = { vm.addExpenseLine(); expanded = true }) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -345,6 +350,33 @@ private fun ExpenseDetails(state: EntryUiState, vm: EntryViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** Small "Paid by Cash ▾" under a detail line; opens a menu of payment options. */
+@Composable
+private fun LineMethodPicker(index: Int, line: ExpenseLine, state: EntryUiState, onPick: (Long) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = state.payMethods.firstOrNull { it.id == line.methodId }
+    Box(Modifier.padding(start = 4.dp)) {
+        Text(
+            "Paid by ${current?.name ?: "—"} ▾",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .clip(MaterialTheme.shapes.small)
+                .clickable { open = true }
+                .semantics { contentDescription = "Expense ${index + 1} paid by" }
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            state.payMethods.forEach { m ->
+                DropdownMenuItem(
+                    text = { Text(if (m.isActive) m.name else "${m.name} (off)") },
+                    onClick = { open = false; onPick(m.id) },
+                )
+            }
+        }
     }
 }
 

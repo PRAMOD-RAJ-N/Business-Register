@@ -89,7 +89,8 @@ fun MonthScreen(onOpenDay: (LocalDate) -> Unit, onDayReport: () -> Unit, vm: Mon
                     PdfActions(
                         fileName = pdfFileName(businessName, "${state.month}"),
                         enabled = !state.loading && state.days.isNotEmpty(),
-                    ) { out -> PdfExporter.render(state, out, businessName) }
+                        columns = PdfExporter.columnTitles(state),
+                    ) { out, selected -> PdfExporter.render(state, out, businessName, selected) }
                 },
             )
         },

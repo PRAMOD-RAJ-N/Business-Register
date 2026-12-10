@@ -5,6 +5,7 @@ import com.personal.businessbook.data.AppDatabase
 import com.personal.businessbook.data.BookRepository
 import com.personal.businessbook.data.BusinessSetting
 import com.personal.businessbook.data.PayType
+import com.personal.businessbook.data.pays
 import com.personal.businessbook.domain.Retention
 import com.personal.businessbook.e2e.data.DataTestSupport.accountNamed
 import kotlinx.coroutines.runBlocking
@@ -48,7 +49,7 @@ class RetentionScenarioTest {
         dates.forEach { d ->
             repo.saveDay(0, d, 1_000, 100, 400, mapOf(upi to 500))
             repo.savePayment(0, d, 50, upi, "p $d")
-            repo.saveExpense(0, d, veg, "", mapOf(PayType.CASH to 20), "")
+            repo.saveExpense(0, d, veg, "", repo.pays(PayType.CASH to 20), "")
         }
     }
 
@@ -102,7 +103,7 @@ class RetentionScenarioTest {
         assertEquals(2, count("day_amount")) // amounts of deleted days removed too
         assertEquals(2, count("payment"))
         assertEquals(2, count("expense"))
-        assertEquals(9, count("account")) // accounts are never purged
+        assertEquals(15, count("account")) // accounts are never purged
         assertEquals(LocalDate.of(2026, 11, 1), repo.deletionPreview(2, today).oldest)
         assertEquals(0, repo.deletionPreview(2, today).total)
 

@@ -169,7 +169,7 @@ private fun PaymentCard(payment: PaymentRow, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    payment.sourceName,
+                    payment.sourceLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

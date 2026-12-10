@@ -70,16 +70,11 @@ class BookRepository(db: AppDatabase) {
     suspend fun setKeepMonths(months: Int) =
         settingDao.put(BusinessSetting(KEY_KEEP_MONTHS, Retention.clamp(months).toString()))
 
-    /** Payment types offered when adding an expense (Settings → Expense payment types). Default: all. */
-    val expensePayTypes: Flow<Set<PayType>> = settingDao.observe(KEY_EXPENSE_PAY_TYPES).map(PayType::decode)
-
-    suspend fun expensePayTypes(): Set<PayType> = PayType.decode(settingDao.get(KEY_EXPENSE_PAY_TYPES))
-
-    /** Ignored if [types] is empty: at least one type must stay available. */
-    suspend fun setExpensePayTypes(types: Set<PayType>) {
-        if (types.isEmpty()) return
-        settingDao.put(BusinessSetting(KEY_EXPENSE_PAY_TYPES, PayType.encode(types)))
-    }
+    /**
+     * The payment option new expense details and expenses start with: the active one named "Cash",
+     * otherwise the first active payment option.
+     */
+    suspend fun defaultPayMethodId(): Long? = defaultPayMethod(accountDao.getAll())?.id
 
     /** What would be deleted if only [keepMonths] were kept. */
     suspend fun deletionPreview(keepMonths: Int, today: LocalDate = LocalDate.now()): DeletionPreview {
@@ -100,41 +95,36 @@ class BookRepository(db: AppDatabase) {
     suspend fun getPayment(id: Long): Payment? = paymentDao.getById(id)
 
     /** [accountId] null = Cash. */
-    suspend fun savePayment(id: Long, date: LocalDate, amount: Long, accountId: Long?, note: String) {
+    suspend fun savePayment(id: Long, date: LocalDate, amount: Long, accountId: Long?, note: String, payMethodId: Long? = null) {
         val payment = Payment(
             id = id, date = date.toEpochDay(), amount = amount, accountId = accountId,
-            note = note.trim(), createdAt = System.currentTimeMillis(),
+            note = note.trim(), createdAt = System.currentTimeMillis(), payMethodId = payMethodId,
         )
         if (id == 0L) paymentDao.insert(payment) else paymentDao.update(payment)
     }
 
     suspend fun deletePayment(id: Long) = paymentDao.delete(id)
 
-    fun observeExpenses(month: YearMonth): Flow<List<Expense>> =
+    fun observeExpenses(month: YearMonth): Flow<List<ExpenseWithPays>> =
         expenseDao.observeRange(month.atDay(1).toEpochDay(), month.atEndOfMonth().toEpochDay())
 
-    suspend fun getExpense(id: Long): Expense? = expenseDao.getById(id)
+    suspend fun getExpense(id: Long): ExpenseWithPays? = expenseDao.getById(id)
 
     /**
      * [headId] null = one-off "Other expense" named [name].
-     * [split] = amount per payment type (one type, or several for a combined payment).
+     * [split] = amount per payment option id (one option, or several for a combined payment).
      */
     suspend fun saveExpense(
-        id: Long, date: LocalDate, headId: Long?, name: String, split: Map<PayType, Long>, note: String,
-    ) {
-        val expense = Expense(
+        id: Long, date: LocalDate, headId: Long?, name: String, split: Map<Long, Long>, note: String,
+    ): Long = expenseDao.save(
+        Expense(
             id = id, date = date.toEpochDay(), headId = headId,
             name = if (headId == null) name.trim() else "",
-            payCash = split[PayType.CASH] ?: 0L,
-            payUpi = split[PayType.UPI] ?: 0L,
-            payCard = split[PayType.CARD] ?: 0L,
-            payCheque = split[PayType.CHEQUE] ?: 0L,
-            payOther = split[PayType.OTHER] ?: 0L,
             note = note.trim(),
             createdAt = System.currentTimeMillis(),
-        )
-        if (id == 0L) expenseDao.insert(expense) else expenseDao.update(expense)
-    }
+        ),
+        split,
+    )
 
     suspend fun deleteExpense(id: Long) = expenseDao.delete(id)
 
@@ -156,7 +146,6 @@ class BookRepository(db: AppDatabase) {
 
     private companion object {
         const val KEY_KEEP_MONTHS = "keep_months"
-        const val KEY_EXPENSE_PAY_TYPES = "expense_pay_types"
     }
 }
 
@@ -165,9 +154,15 @@ data class DayRecord(
     val date: LocalDate,
     val entry: DayWithAmounts?,
     val payments: List<Payment>,
-    val expenses: List<Expense>,
+    val expenses: List<ExpenseWithPays>,
     val accounts: List<Account>,
 )
+
+/** The active payment option named "Cash", otherwise the first active payment option (null if none). */
+fun defaultPayMethod(accounts: List<Account>): Account? {
+    val active = accounts.filter { it.kind == AccountKind.PAYMETHOD && it.isActive }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+    return active.firstOrNull { it.name.trim().equals("Cash", ignoreCase = true) } ?: active.firstOrNull()
+}
 
 data class DeletionPreview(
     val entries: Int,

@@ -145,7 +145,7 @@ object PaymentsPdfExporter {
             rows.forEachIndexed { i, p ->
                 items += Item.Row(
                     payments,
-                    listOf(p.date.format(DayMonth), p.sourceName, p.note.replace(Regex("\\s+"), " ").trim(), amount(p.amount)),
+                    listOf(p.date.format(DayMonth), p.sourceLabel, p.note.replace(Regex("\\s+"), " ").trim(), amount(p.amount)),
                     List(4) { Color.BLACK },
                     if (i % 2 == 1) STRIPE_BG else null,
                     bold = false,

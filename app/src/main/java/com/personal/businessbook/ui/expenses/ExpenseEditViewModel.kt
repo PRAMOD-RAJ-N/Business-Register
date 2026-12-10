@@ -4,8 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personal.businessbook.AppContainer
-import com.personal.businessbook.data.PayType
-import com.personal.businessbook.data.split
+import com.personal.businessbook.data.Account
+import com.personal.businessbook.data.AccountKind
+import com.personal.businessbook.data.defaultPayMethod
 import com.personal.businessbook.domain.AmountExpression
 import com.personal.businessbook.domain.Money
 import com.personal.businessbook.domain.Retention
@@ -30,24 +31,25 @@ data class ExpenseEditUiState(
     /** One-off expense name (only used when [headId] is null). */
     val name: String = "",
     val date: LocalDate = LocalDate.now(),
-    /** Typed amount per payment type (kept even when unticked, so re-ticking restores it). */
-    val amounts: Map<PayType, String> = emptyMap(),
-    /** Payment types shown: those ticked in Settings, plus any this expense already uses. */
-    val payTypes: List<PayType> = PayType.entries,
-    /** Payment types used; empty until the user picks one (new expenses). */
-    val selected: Set<PayType> = emptySet(),
+    /** Typed amount per payment option id (kept even when unticked, so re-ticking restores it). */
+    val amounts: Map<Long, String> = emptyMap(),
+    /** Payment options shown (Settings order): active ones, plus any this expense already uses. */
+    val payMethods: List<Account> = emptyList(),
+    /** Payment option ids used. New expenses start with Cash ticked. */
+    val selected: Set<Long> = emptySet(),
     val note: String = "",
     val finished: Boolean = false,
 ) {
     val isExisting: Boolean get() = id != 0L
     val isOneOff: Boolean get() = headId == null
 
-    fun amountOf(type: PayType): Long = Money.parse(amounts[type].orEmpty())
+    fun amountOf(methodId: Long): Long = Money.parse(amounts[methodId].orEmpty())
 
     val total: Long get() = selected.sumOf { amountOf(it) }
 
-    val split: Map<PayType, Long>
-        get() = PayType.entries.filter { it in selected }.associateWith { amountOf(it) }.filterValues { it > 0L }
+    /** Amount per ticked payment option, in Settings order. */
+    val split: Map<Long, Long>
+        get() = payMethods.map { it.id }.filter { it in selected }.associateWith { amountOf(it) }.filterValues { it > 0L }
 
     val canSave: Boolean
         get() = total > 0L && selected.isNotEmpty() && selected.all { amountOf(it) > 0L } &&
@@ -65,11 +67,12 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
         val headArg = savedState.get<Long>("head") ?: -1L
         viewModelScope.launch {
             val today = LocalDate.now()
-            val enabled = repository.expensePayTypes()
+            val accounts = repository.allAccounts()
+            val methods = accounts.filter { it.kind == AccountKind.PAYMETHOD }
             val existing = if (id != 0L) repository.getExpense(id) else null
-            val headId = if (existing != null) existing.headId else headArg.takeIf { it >= 0L }
+            val headId = if (existing != null) existing.expense.headId else headArg.takeIf { it >= 0L }
             val headName = headId?.let { h ->
-                val account = repository.allAccounts().firstOrNull { it.id == h }
+                val account = accounts.firstOrNull { it.id == h }
                 when {
                     account == null -> "Expense $h"
                     account.isActive -> account.name
@@ -77,26 +80,26 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
                 }
             }
             _state.value = if (existing != null) {
-                val saved = LocalDate.ofEpochDay(existing.date)
-                val split = existing.split()
+                val saved = LocalDate.ofEpochDay(existing.expense.date)
+                val split = existing.split
                 ExpenseEditUiState(
                     loading = false,
-                    id = existing.id,
+                    id = existing.expense.id,
                     headId = headId,
                     headName = headName,
-                    name = if (headId == null) existing.name.take(EXPENSE_NAME_MAX) else "",
+                    name = if (headId == null) existing.expense.name.take(EXPENSE_NAME_MAX) else "",
                     date = if (Retention.isDateAllowed(saved, today, container.keepMonths.value)) saved else today,
                     amounts = split.mapValues { it.value.toString() },
                     selected = split.keys,
-                    payTypes = PayType.entries.filter { it in enabled || it in split.keys },
-                    note = existing.note.take(EXPENSE_NOTE_MAX),
+                    payMethods = methods.filter { it.isActive || it.id in split.keys },
+                    note = existing.expense.note.take(EXPENSE_NOTE_MAX),
                 )
             } else {
-                val payTypes = PayType.entries.filter { it in enabled }
+                val active = methods.filter { it.isActive }
                 ExpenseEditUiState(
-                    loading = false, headId = headId, headName = headName, date = today, payTypes = payTypes,
-                    // Only one way to pay: tick it already.
-                    selected = payTypes.singleOrNull()?.let { setOf(it) } ?: emptySet(),
+                    loading = false, headId = headId, headName = headName, date = today, payMethods = active,
+                    // Cash (or the only/first option) is ticked to start with; the user can change it.
+                    selected = setOfNotNull(defaultPayMethod(accounts)?.id),
                 )
             }
         }
@@ -105,11 +108,11 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
     fun onName(v: String) = _state.update { it.copy(name = v.replace('\n', ' ').take(EXPENSE_NAME_MAX)) }
     fun onNote(v: String) = _state.update { it.copy(note = v.replace('\n', ' ').take(EXPENSE_NOTE_MAX)) }
 
-    fun onAmount(type: PayType, v: String) =
-        _state.update { it.copy(amounts = it.amounts + (type to AmountExpression.sanitize(v))) }
+    fun onAmount(methodId: Long, v: String) =
+        _state.update { it.copy(amounts = it.amounts + (methodId to AmountExpression.sanitize(v))) }
 
-    fun onToggle(type: PayType, checked: Boolean) =
-        _state.update { it.copy(selected = if (checked) it.selected + type else it.selected - type) }
+    fun onToggle(methodId: Long, checked: Boolean) =
+        _state.update { it.copy(selected = if (checked) it.selected + methodId else it.selected - methodId) }
 
     fun onDateSelected(date: LocalDate) {
         if (!Retention.isDateAllowed(date, LocalDate.now(), container.keepMonths.value)) return

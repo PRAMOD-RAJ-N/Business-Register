@@ -4,9 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personal.businessbook.AppContainer
 import com.personal.businessbook.data.AccountKind
-import com.personal.businessbook.data.PayType
-import com.personal.businessbook.data.split
-import com.personal.businessbook.data.total
 import com.personal.businessbook.domain.Money
 import com.personal.businessbook.domain.ExpenseCalculator
 import com.personal.businessbook.domain.ExpenseInput
@@ -28,14 +25,14 @@ data class ExpenseItem(
     val headId: Long?,
     /** Expense name: the section name, or the one-off's own name. */
     val name: String,
-    /** Amount per payment type (non-zero only). One entry normally; several for a combined payment. */
-    val split: Map<PayType, Long>,
+    /** Amount per payment option name (non-zero only, Settings order). One entry normally; several for a combined payment. */
+    val split: List<Pair<String, Long>>,
     val note: String,
 ) {
     /** "Cash" for a single type, or "Cash 500 + UPI 300" for a combined payment. */
     val payLabel: String
-        get() = if (split.size <= 1) split.keys.firstOrNull()?.label.orEmpty()
-        else split.entries.joinToString(" + ") { (type, amt) -> "${type.label} ${Money.format(amt, symbol = false)}" }
+        get() = if (split.size <= 1) split.firstOrNull()?.first.orEmpty()
+        else split.joinToString(" + ") { (name, amt) -> "$name ${Money.format(amt, symbol = false)}" }
 }
 
 data class ExpenseSection(
@@ -63,6 +60,14 @@ data class ExpenseRegisterUiState(
 
 const val OTHER_EXPENSES_TITLE = "Other expenses"
 
+/** Payment option id -> amount, as (name, amount) pairs in Settings order. Unknown ids show as "Payment". */
+fun payMethodSplit(split: Map<Long, Long>, accounts: List<com.personal.businessbook.data.Account>): List<Pair<String, Long>> {
+    val byId = accounts.associateBy { it.id }
+    return split.entries
+        .sortedWith(compareBy({ byId[it.key]?.sortOrder ?: Int.MAX_VALUE }, { it.key }))
+        .map { (id, amount) -> (byId[id]?.name ?: "Payment") to amount }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ExpenseRegisterViewModel(private val container: AppContainer) : ViewModel() {
     private val repository = container.repository
@@ -72,18 +77,19 @@ class ExpenseRegisterViewModel(private val container: AppContainer) : ViewModel(
             combine(repository.observeExpenses(month), repository.accounts) { expenses, accounts ->
                 val heads = accounts.filter { it.kind == AccountKind.EXPENSE }
                 val headName = heads.associate { it.id to it.name }
-                val items = expenses.map {
+                val items = expenses.map { x ->
+                    val it = x.expense
                     ExpenseItem(
                         id = it.id,
                         date = LocalDate.ofEpochDay(it.date),
-                        amount = it.total(),
+                        amount = x.total,
                         headId = it.headId,
                         name = it.headId?.let { h -> headName[h] ?: "Expense $h" } ?: it.name,
-                        split = it.split(),
+                        split = payMethodSplit(x.split, accounts),
                         note = it.note,
                     )
                 }
-                val totals = ExpenseCalculator.totals(expenses.map { ExpenseInput(it.headId, it.total()) })
+                val totals = ExpenseCalculator.totals(expenses.map { ExpenseInput(it.expense.headId, it.total) })
                 val byHead = items.filter { it.headId != null }.groupBy { it.headId!! }
                 val sections = heads
                     .filter { it.isActive || byHead.containsKey(it.id) }

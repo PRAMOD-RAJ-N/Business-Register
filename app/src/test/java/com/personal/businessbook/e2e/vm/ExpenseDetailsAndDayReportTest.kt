@@ -3,6 +3,7 @@ package com.personal.businessbook.e2e.vm
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.personal.businessbook.data.AccountKind
 import com.personal.businessbook.data.PayType
+import com.personal.businessbook.data.pays
 import com.personal.businessbook.ui.day.DayReportViewModel
 import com.personal.businessbook.ui.entry.EntryViewModel
 import kotlinx.coroutines.launch
@@ -187,7 +188,7 @@ class ExpenseDetailsAndDayReportTest : VmTestBase() {
         runBlocking {
             c.repository.savePayment(0, d8, 2_000, upi[0].id, "supplier")
             c.repository.savePayment(0, d8, 500, null, "")
-            c.repository.saveExpense(0, d8, null, "Tea", mapOf(PayType.CASH to 60L, PayType.UPI to 40L), "staff")
+            c.repository.saveExpense(0, d8, null, "Tea", c.repository.pays(PayType.CASH to 60L, PayType.UPI to 40L), "staff")
             c.repository.savePayment(0, d9, 999, null, "other day")
         }
 

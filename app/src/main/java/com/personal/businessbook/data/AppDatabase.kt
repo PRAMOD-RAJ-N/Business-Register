@@ -9,9 +9,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import java.util.concurrent.Executor
 
 /** Schema version of each business database. Backups record it so a newer backup is never restored into an older app. */
-const val DB_VERSION = 7
+const val DB_VERSION = 8
 
-@Database(entities = [Account::class, DayEntry::class, DayAmount::class, ExpenseItem::class, Payment::class, Expense::class, BusinessSetting::class], version = DB_VERSION, exportSchema = false)
+@Database(entities = [Account::class, DayEntry::class, DayAmount::class, ExpenseItem::class, Payment::class, Expense::class, ExpensePay::class, BusinessSetting::class], version = DB_VERSION, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun entryDao(): EntryDao
@@ -25,7 +25,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun build(context: Context, dbName: String, executor: Executor? = null): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, dbName)
                 .addCallback(SeedDefaults)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .apply { if (executor != null) setQueryExecutor(executor).setTransactionExecutor(executor) }
                 .build()
     }
@@ -43,7 +43,7 @@ abstract class AppDatabase : RoomDatabase() {
                 "EXPENSE" to "Vegetable",
                 "EXPENSE" to "Gas",
                 "EXPENSE" to "Ration",
-            )
+            ) + DEFAULT_PAY_METHODS.map { "PAYMETHOD" to it }
             val order = mutableMapOf<String, Int>()
             defaults.forEach { (kind, name) ->
                 val sort = order.getOrDefault(kind, 0).also { order[kind] = it + 1 }
@@ -106,6 +106,74 @@ private val MIGRATION_3_4 = object : Migration(3, 4) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `business_setting` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))"
         )
+    }
+}
+
+/** Starter payment options; all can be renamed, turned off or reordered in Settings, and more added. */
+internal val DEFAULT_PAY_METHODS = listOf("Cash", "UPI", "Online transfer", "Card", "Cheque", "Other")
+
+/**
+ * v8: payment options become configurable (PAYMETHOD accounts) instead of fixed columns.
+ * - Creates the starter options; ones unticked in the old "Expense payment types" setting start turned off.
+ * - Moves each expense's Cash/UPI/Card/Cheque/Other amounts into expense_pay rows (nothing is lost).
+ * - Payments get an optional "Paid by" option; existing expense details become Cash.
+ */
+private val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Payment options, honouring the old ticked set (missing setting = all ticked; new "Online transfer" on).
+        val ticked: Set<String>? = db.query("SELECT value FROM business_setting WHERE `key` = 'expense_pay_types'").use { c ->
+            if (c.moveToFirst()) c.getString(0).split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet().ifEmpty { null } else null
+        }
+        val oldCode = mapOf("Cash" to "CASH", "UPI" to "UPI", "Card" to "CARD", "Cheque" to "CHEQUE", "Other" to "OTHER")
+        DEFAULT_PAY_METHODS.forEachIndexed { i, name ->
+            val code = oldCode[name]
+            val active = ticked == null || code == null || code in ticked
+            db.execSQL(
+                "INSERT INTO account (kind, name, sortOrder, isActive) VALUES ('PAYMETHOD', ?, ?, ?)",
+                arrayOf<Any>(name, i, if (active) 1 else 0),
+            )
+        }
+        db.execSQL("DELETE FROM business_setting WHERE `key` = 'expense_pay_types'")
+        fun methodId(name: String): Long = db.query(
+            "SELECT id FROM account WHERE kind = 'PAYMETHOD' AND name = ? ORDER BY id DESC LIMIT 1", arrayOf<Any>(name),
+        ).use { c -> c.moveToFirst(); c.getLong(0) }
+
+        // 2. Copy each old fixed-column amount aside (plain temp table: no foreign keys to trip over).
+        db.execSQL("CREATE TEMP TABLE pay_stage (expenseId INTEGER NOT NULL, methodId INTEGER NOT NULL, amount INTEGER NOT NULL)")
+        listOf("payCash" to "Cash", "payUpi" to "UPI", "payCard" to "Card", "payCheque" to "Cheque", "payOther" to "Other").forEach { (col, name) ->
+            db.execSQL(
+                "INSERT INTO pay_stage (expenseId, methodId, amount) SELECT id, ?, `$col` FROM expense WHERE `$col` != 0",
+                arrayOf<Any>(methodId(name)),
+            )
+        }
+
+        // 3. Rebuild expense without the fixed columns (same ids).
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `expense_new` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `date` INTEGER NOT NULL, " +
+                "`headId` INTEGER, `name` TEXT NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`headId`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )"
+        )
+        db.execSQL("INSERT INTO expense_new (id, date, headId, name, note, createdAt) SELECT id, date, headId, name, note, createdAt FROM expense")
+        db.execSQL("DROP TABLE expense")
+        db.execSQL("ALTER TABLE expense_new RENAME TO expense")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_expense_date` ON `expense` (`date`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_expense_headId` ON `expense` (`headId`)")
+
+        // 3b. The split per payment option.
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `expense_pay` (`expenseId` INTEGER NOT NULL, `methodId` INTEGER NOT NULL, `amount` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`expenseId`, `methodId`), " +
+                "FOREIGN KEY(`expenseId`) REFERENCES `expense`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                "FOREIGN KEY(`methodId`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_expense_pay_methodId` ON `expense_pay` (`methodId`)")
+        db.execSQL("INSERT INTO expense_pay (expenseId, methodId, amount) SELECT expenseId, methodId, amount FROM pay_stage")
+        db.execSQL("DROP TABLE pay_stage")
+
+        // 4. Optional "Paid by" on payments; existing expense details were cash.
+        db.execSQL("ALTER TABLE `payment` ADD COLUMN `payMethodId` INTEGER")
+        db.execSQL("ALTER TABLE `expense_item` ADD COLUMN `methodId` INTEGER")
+        db.execSQL("UPDATE expense_item SET methodId = ?", arrayOf<Any>(methodId("Cash")))
     }
 }
 

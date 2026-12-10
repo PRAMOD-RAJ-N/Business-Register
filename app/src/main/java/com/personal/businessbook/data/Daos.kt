@@ -86,7 +86,7 @@ abstract class EntryDao {
         clearAmounts(id)
         insertAmounts(amounts.filterValues { it != 0L }.map { (accountId, amount) -> DayAmount(id, accountId, amount) })
         clearItems(id)
-        insertItems(items.mapIndexed { i, d -> ExpenseItem(entryId = id, name = d.name, amount = d.amount, sortOrder = i, isAdvance = d.isAdvance) })
+        insertItems(items.mapIndexed { i, d -> ExpenseItem(entryId = id, name = d.name, amount = d.amount, sortOrder = i, isAdvance = d.isAdvance, methodId = d.methodId) })
         return id
     }
 
@@ -127,24 +127,56 @@ interface PaymentDao {
 }
 
 @Dao
-interface ExpenseDao {
+abstract class ExpenseDao {
+    @Transaction
     @Query("SELECT * FROM expense WHERE date BETWEEN :start AND :end ORDER BY date, id")
-    fun observeRange(start: Long, end: Long): Flow<List<Expense>>
+    abstract fun observeRange(start: Long, end: Long): Flow<List<ExpenseWithPays>>
 
+    @Transaction
     @Query("SELECT * FROM expense WHERE id = :id")
-    suspend fun getById(id: Long): Expense?
+    abstract suspend fun getById(id: Long): ExpenseWithPays?
 
     @Insert
-    suspend fun insert(expense: Expense): Long
+    protected abstract suspend fun insert(expense: Expense): Long
 
     @Update
-    suspend fun update(expense: Expense)
+    protected abstract suspend fun update(expense: Expense)
+
+    @Insert
+    protected abstract suspend fun insertPays(rows: List<ExpensePay>)
+
+    @Query("DELETE FROM expense_pay WHERE expenseId = :expenseId")
+    protected abstract suspend fun clearPays(expenseId: Long)
 
     @Query("DELETE FROM expense WHERE id = :id")
-    suspend fun delete(id: Long)
+    protected abstract suspend fun deleteRow(id: Long)
+
+    @Query("DELETE FROM expense_pay WHERE expenseId IN (SELECT id FROM expense WHERE date < :cutoff)")
+    protected abstract suspend fun deletePaysBefore(cutoff: Long)
 
     @Query("DELETE FROM expense WHERE date < :cutoff")
-    suspend fun deleteBefore(cutoff: Long): Int
+    protected abstract suspend fun deleteRowsBefore(cutoff: Long): Int
+
+    /** Saves an expense and its split ([split] = payment option id -> amount; zero amounts are dropped). */
+    @Transaction
+    open suspend fun save(expense: Expense, split: Map<Long, Long>): Long {
+        val id = if (expense.id == 0L) insert(expense) else expense.id.also { update(expense) }
+        clearPays(id)
+        insertPays(split.filterValues { it != 0L }.map { (method, amount) -> ExpensePay(id, method, amount) })
+        return id
+    }
+
+    @Transaction
+    open suspend fun delete(id: Long) {
+        clearPays(id)
+        deleteRow(id)
+    }
+
+    @Transaction
+    open suspend fun deleteBefore(cutoff: Long): Int {
+        deletePaysBefore(cutoff)
+        return deleteRowsBefore(cutoff)
+    }
 }
 
 @Dao

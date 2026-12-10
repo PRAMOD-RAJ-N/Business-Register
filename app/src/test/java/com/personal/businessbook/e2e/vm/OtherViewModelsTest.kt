@@ -3,6 +3,7 @@ package com.personal.businessbook.e2e.vm
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.personal.businessbook.data.AccountKind
 import com.personal.businessbook.data.PayType
+import com.personal.businessbook.data.payIds
 import com.personal.businessbook.domain.Calculator
 import com.personal.businessbook.domain.DayInput
 import com.personal.businessbook.domain.Retention
@@ -169,18 +170,23 @@ class OtherViewModelsTest : VmTestBase() {
         assertTrue(r.isEmpty)
 
         // Configured name, split Cash + UPI, note optional.
+        val ids = runBlocking { c.repository.payIds() }
         val veg = vm(ExpenseEditViewModel::class) { ExpenseEditViewModel(c, saved("head" to heads[0].id)) }
         assertEquals("Vegetable", veg.state.await { !it.loading }.headName)
-        assertFalse("payment type required", veg.state.value.canSave)
-        veg.onAmount(PayType.CASH, "500")
-        veg.onAmount(PayType.UPI, "200+100")
-        assertFalse("nothing ticked yet", veg.state.value.canSave)
-        veg.onToggle(PayType.CASH, true)
-        veg.onToggle(PayType.UPI, true)
+        // Payment options come from Settings (Online transfer included); Cash starts ticked.
+        assertEquals(listOf("Cash", "UPI", "Online transfer", "Card", "Cheque", "Other"), veg.state.value.payMethods.map { it.name })
+        assertEquals(setOf(ids.getValue(PayType.CASH)), veg.state.value.selected)
+        assertFalse("amount required", veg.state.value.canSave)
+        veg.onToggle(ids.getValue(PayType.CASH), false)
+        veg.onAmount(ids.getValue(PayType.CASH), "500")
+        veg.onAmount(ids.getValue(PayType.UPI), "200+100")
+        assertFalse("nothing ticked", veg.state.value.canSave)
+        veg.onToggle(ids.getValue(PayType.CASH), true)
+        veg.onToggle(ids.getValue(PayType.UPI), true)
         assertEquals(800, veg.state.value.total)
-        veg.onToggle(PayType.CARD, true)
+        veg.onToggle(ids.getValue(PayType.CARD), true)
         assertFalse("ticked type without amount", veg.state.value.canSave)
-        veg.onToggle(PayType.CARD, false)
+        veg.onToggle(ids.getValue(PayType.CARD), false)
         assertTrue(veg.state.value.canSave)
         veg.save()
         veg.state.await { it.finished }
@@ -188,8 +194,9 @@ class OtherViewModelsTest : VmTestBase() {
         // One-off: name required.
         val one = vm(ExpenseEditViewModel::class) { ExpenseEditViewModel(c, saved()) }
         assertTrue(one.state.await { !it.loading }.isOneOff)
-        one.onToggle(PayType.OTHER, true)
-        one.onAmount(PayType.OTHER, "150")
+        one.onToggle(ids.getValue(PayType.CASH), false)
+        one.onToggle(ids.getValue(PayType.OTHER), true)
+        one.onAmount(ids.getValue(PayType.OTHER), "150")
         assertFalse("name required", one.state.value.canSave)
         one.onName("  Plumber  ")
         one.onNote("tap fix")
@@ -200,7 +207,7 @@ class OtherViewModelsTest : VmTestBase() {
         val vegSection = r.sections.first { it.headId == heads[0].id }
         assertEquals(800, vegSection.total)
         val item = vegSection.items.single()
-        assertEquals(mapOf(PayType.CASH to 500L, PayType.UPI to 300L), item.split)
+        assertEquals(listOf("Cash" to 500L, "UPI" to 300L), item.split)
         assertEquals("Cash 500 + UPI 300", item.payLabel)
         assertEquals("", item.note)
         assertEquals(150, r.other.total)
@@ -210,14 +217,14 @@ class OtherViewModelsTest : VmTestBase() {
         // Edit: reopen shows split, change to Card only.
         val e = vm(ExpenseEditViewModel::class) { ExpenseEditViewModel(c, saved("id" to item.id)) }
         val es = e.state.await { !it.loading }
-        assertEquals(setOf(PayType.CASH, PayType.UPI), es.selected)
+        assertEquals(setOf(ids.getValue(PayType.CASH), ids.getValue(PayType.UPI)), es.selected)
         assertEquals(800, es.total)
-        e.onToggle(PayType.CASH, false); e.onToggle(PayType.UPI, false)
-        e.onToggle(PayType.CARD, true); e.onAmount(PayType.CARD, "650")
+        e.onToggle(ids.getValue(PayType.CASH), false); e.onToggle(ids.getValue(PayType.UPI), false)
+        e.onToggle(ids.getValue(PayType.CARD), true); e.onAmount(ids.getValue(PayType.CARD), "650")
         e.save()
         e.state.await { it.finished }
         r = reg.state.await(what = "edited") { it.monthTotal == 800L }
-        assertEquals(mapOf(PayType.CARD to 650L), r.sections.first { it.headId == heads[0].id }.items.single().split)
+        assertEquals(listOf("Card" to 650L), r.sections.first { it.headId == heads[0].id }.items.single().split)
 
         // Delete the one-off.
         val d = vm(ExpenseEditViewModel::class) { ExpenseEditViewModel(c, saved("id" to r.other.items.single().id)) }
@@ -245,7 +252,8 @@ class OtherViewModelsTest : VmTestBase() {
         v.add(AccountKind.UPI, " GPay ")
         v.add(AccountKind.OTHER, "Coupon")
         v.add(AccountKind.EXPENSE, "Milk")
-        var list = v.accounts.await(what = "added") { a -> a!!.size == 12 }!!
+        v.add(AccountKind.PAYMETHOD, "NEFT")
+        var list = v.accounts.await(what = "added") { a -> a!!.size == 19 }!!
         val gpay = list.first { it.name == "GPay" }
         assertEquals(AccountKind.UPI, gpay.kind)
         v.rename(gpay, "PhonePe")
@@ -260,6 +268,20 @@ class OtherViewModelsTest : VmTestBase() {
         val s = entry.state.await { !it.loading }
         assertEquals(listOf("Online Account 1", "Online Account 3", "PhonePe"), s.upiAccounts.map { it.name })
         assertTrue(s.otherAccounts.any { it.name == "Coupon" })
+
+        // Payment options: a new one is offered for expenses and payments; the last active one can't be turned off.
+        val methods = list.filter { it.kind == AccountKind.PAYMETHOD }
+        assertEquals(listOf("Cash", "UPI", "Online transfer", "Card", "Cheque", "Other", "NEFT"), methods.map { it.name })
+        methods.drop(1).forEach { v.setActive(it, false) }
+        list = v.accounts.await(what = "only cash on") { a -> a!!.count { it.kind == AccountKind.PAYMETHOD && it.isActive } == 1 }!!
+        v.setActive(list.first { it.kind == AccountKind.PAYMETHOD && it.name == "Cash" }, false)
+        assertEquals("Keep at least one payment option on", v.message.await { it != null })
+        assertTrue(runBlocking { c.repository.allAccounts() }.first { it.name == "Cash" && it.kind == AccountKind.PAYMETHOD }.isActive)
+        v.setActive(list.first { it.name == "NEFT" }, true)
+        val pay = vm(com.personal.businessbook.ui.payments.PaymentEditViewModel::class) {
+            com.personal.businessbook.ui.payments.PaymentEditViewModel(c, saved())
+        }
+        assertEquals(listOf("Cash", "NEFT"), pay.state.await { !it.loading }.payMethods.map { it.name })
     }
 
     @Test

@@ -7,7 +7,8 @@ Offline personal daily business register for Android (Kotlin, Jetpack Compose, R
 - Balance = Business − Expenses; Online (all non-cash accounts: UPI, card, bank transfer…) + Cash must equal Balance; difference shown as Short/Excess.
 - Other payment types (Party amount, Scale coin, …) are recorded separately with monthly totals.
 - Payments tab: record money paid from a UPI account or Cash; per account Remaining = Collected − Paid (per month).
-- Expenses tab (Expense register): monthly expense names from Settings (Vegetable, Gas, Ration…), each with its own payments and total, plus one-off "Other expenses"; payment type Cash/UPI/Card/Other. Independent of other tabs.
+- Expenses tab (Expense register): monthly expense names from Settings (Vegetable, Gas, Ration…), each with its own payments and total, plus one-off "Other expenses"; paid with one or more payment options (split allowed). Independent of other tabs.
+- Payment options (Settings): Cash, UPI, Online transfer, Card, Cheque, Other by default; add your own, rename, turn off, reorder. Used by the Expenses tab, daily expense details (default Cash) and the optional "Paid by" on payments.
 - Cash on the daily entry auto-fills as Balance − all UPI and can be corrected.
 - Expense details (optional): on the daily entry, "Add in detail" adds lines such as Ration 5000, Water 125 (any number of lines), each with an optional "Adv" (advance) tick; while details exist the day's Expenses total is their sum. Advance lines are highlighted in the Day-wise report with an Advance total.
 - Day-wise report (Month tab > "Day-wise report"): pick a date on the calendar to see that day's entry, expense details (or a note that none were added), online/cash/difference, other payments, payments and Expense Register entries. View only.

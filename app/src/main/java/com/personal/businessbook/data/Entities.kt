@@ -11,8 +11,9 @@ import androidx.room.Relation
 /**
  * UPI accounts count toward the Balance match; OTHER types (Party amount, Scale coin…) are separate.
  * EXPENSE = monthly expense names for the Expense Register (Vegetable, Gas, Ration…).
+ * PAYMETHOD = payment options for expenses and payments (Cash, UPI, Online transfer, Card, Cheque, Other, or the user's own).
  */
-enum class AccountKind { UPI, OTHER, EXPENSE }
+enum class AccountKind { UPI, OTHER, EXPENSE, PAYMETHOD }
 
 /** A configurable UPI account or other payment type. Never deleted, only turned off. */
 @Entity(tableName = "account")
@@ -90,10 +91,12 @@ data class ExpenseItem(
     val sortOrder: Int,
     /** Paid as an advance; highlighted in the Day-wise report. */
     @ColumnInfo(defaultValue = "0") val isAdvance: Boolean = false,
+    /** Payment option (a PAYMETHOD account) used for this detail; Cash by default. */
+    val methodId: Long? = null,
 )
 
 /** One expense detail as typed on the entry screen. */
-data class DetailLine(val name: String, val amount: Long, val isAdvance: Boolean = false)
+data class DetailLine(val name: String, val amount: Long, val isAdvance: Boolean = false, val methodId: Long? = null)
 
 /**
  * Money paid out from a UPI account or Cash. Kept separate from daily entries.
@@ -113,23 +116,9 @@ data class Payment(
     val accountId: Long?,
     val note: String,
     val createdAt: Long,
+    /** Optional "Paid by" payment option (a PAYMETHOD account): Cheque, Online transfer… null = not given. */
+    val payMethodId: Long? = null,
 )
-
-/** How an Expense Register payment was made. Stored by name. */
-enum class PayType(val label: String) {
-    CASH("Cash"), UPI("UPI"), CARD("Card"), CHEQUE("Cheque"), OTHER("Other");
-
-    companion object {
-        /** Saved form of the ticked types in Settings, e.g. "CASH,UPI,CHEQUE". */
-        fun encode(types: Set<PayType>): String = entries.filter { it in types }.joinToString(",") { it.name }
-
-        /** Unknown names are ignored; nothing valid => all types. */
-        fun decode(value: String?): Set<PayType> {
-            val parsed = value.orEmpty().split(',').mapNotNull { n -> entries.firstOrNull { it.name == n.trim() } }.toSet()
-            return parsed.ifEmpty { entries.toSet() }
-        }
-    }
-}
 
 /**
  * Expense Register entry, independent of daily entries and payments.
@@ -148,23 +137,37 @@ data class Expense(
     val headId: Long?,
     /** Only used when [headId] is null. */
     val name: String,
-    /** Amount paid by each payment type; a payment can be split (e.g. part Cash, part UPI). */
-    val payCash: Long,
-    val payUpi: Long,
-    val payCard: Long,
-    @ColumnInfo(defaultValue = "0") val payCheque: Long = 0,
-    val payOther: Long,
     val note: String,
     val createdAt: Long,
 )
 
-/** Amount per payment type, only the non-zero ones, in PayType order. */
-fun Expense.split(): Map<PayType, Long> = linkedMapOf(
-    PayType.CASH to payCash, PayType.UPI to payUpi, PayType.CARD to payCard, PayType.CHEQUE to payCheque, PayType.OTHER to payOther,
-).filterValues { it != 0L }
+/** Amount paid with one payment option for one Expense Register entry (a payment can be split). */
+@Entity(
+    tableName = "expense_pay",
+    primaryKeys = ["expenseId", "methodId"],
+    foreignKeys = [
+        ForeignKey(entity = Expense::class, parentColumns = ["id"], childColumns = ["expenseId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = Account::class, parentColumns = ["id"], childColumns = ["methodId"]),
+    ],
+    indices = [Index("methodId")],
+)
+data class ExpensePay(
+    val expenseId: Long,
+    val methodId: Long,
+    val amount: Long,
+)
 
-/** Total of the expense across all payment types. */
-fun Expense.total(): Long = payCash + payUpi + payCard + payCheque + payOther
+data class ExpenseWithPays(
+    @Embedded val expense: Expense,
+    @Relation(parentColumn = "id", entityColumn = "expenseId")
+    val pays: List<ExpensePay>,
+) {
+    /** Amount per payment option id (non-zero only). */
+    val split: Map<Long, Long> get() = pays.filter { it.amount != 0L }.associate { it.methodId to it.amount }
+
+    /** Total of the expense across all payment options. */
+    val total: Long get() = pays.sumOf { it.amount }
+}
 
 /** Small per-business key/value settings (e.g. how many months to keep). Travels with backups. */
 @Entity(tableName = "business_setting")

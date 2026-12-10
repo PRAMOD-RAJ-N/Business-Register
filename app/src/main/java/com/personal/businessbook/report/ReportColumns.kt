@@ -24,7 +24,7 @@ fun reportColumns(state: MonthUiState): List<ReportColumn> {
     }
     cols += ReportColumn("Online total", { it.result.upiTotal }, t.upiTotal, isKey = true)
     cols += ReportColumn("Cash", { it.input.cash }, t.cash)
-    cols += ReportColumn("Online+Cash", { it.result.received }, t.received, isKey = true)
+    cols += ReportColumn("Online + Cash", { it.result.received }, t.received, isKey = true)
     cols += ReportColumn("Diff", { it.result.difference }, t.difference, isDifference = true)
     state.otherColumns.forEach { acc ->
         cols += ReportColumn(acc.name, { it.input.other[acc.id] ?: 0L }, t.otherByAccount[acc.id] ?: 0L)

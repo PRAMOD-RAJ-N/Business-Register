@@ -6,8 +6,6 @@ import com.personal.businessbook.AppContainer
 import com.personal.businessbook.data.AccountKind
 import com.personal.businessbook.data.DayRecord
 import com.personal.businessbook.data.ExpenseItem
-import com.personal.businessbook.data.split
-import com.personal.businessbook.data.total
 import com.personal.businessbook.domain.Calculator
 import com.personal.businessbook.domain.DayInput
 import com.personal.businessbook.domain.DayResult
@@ -83,7 +81,7 @@ fun buildDayReport(r: DayRecord): DayReportUiState {
             result = Calculator.day(input),
             online = upi.map { NamedAmount(byId[it.accountId]?.name.orEmpty(), it.amount) },
             other = other.map { NamedAmount(byId[it.accountId]?.name.orEmpty(), it.amount) },
-            expenseItems = e.expenseItems.sortedBy(ExpenseItem::sortOrder).map { NamedAmount(it.name, it.amount, isAdvance = it.isAdvance) },
+            expenseItems = e.expenseItems.sortedBy(ExpenseItem::sortOrder).map { NamedAmount(it.name, it.amount, detail = it.methodId?.let { m -> byId[m]?.name }.orEmpty(), isAdvance = it.isAdvance) },
         )
     }
     return DayReportUiState(
@@ -98,13 +96,13 @@ fun buildDayReport(r: DayRecord): DayReportUiState {
             )
         },
         registerExpenses = r.expenses.map { x ->
-            val split = x.split()
-            val how = if (split.size == 1) split.keys.first().label
-            else split.entries.joinToString(" + ") { (t, v) -> "${t.label} ${com.personal.businessbook.domain.Money.format(v)}" }
+            val split = com.personal.businessbook.ui.expenses.payMethodSplit(x.split, r.accounts)
+            val how = if (split.size == 1) split.first().first
+            else split.joinToString(" + ") { (n, v) -> "$n ${com.personal.businessbook.domain.Money.format(v)}" }
             NamedAmount(
-                name = x.headId?.let { byId[it]?.name } ?: x.name,
-                amount = x.total(),
-                detail = listOf(how, x.note).filter(String::isNotBlank).joinToString(" · "),
+                name = x.expense.headId?.let { byId[it]?.name } ?: x.expense.name,
+                amount = x.total,
+                detail = listOf(how, x.expense.note).filter(String::isNotBlank).joinToString(" · "),
             )
         },
     )

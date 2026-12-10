@@ -8,6 +8,7 @@ import com.personal.businessbook.data.Account
 import com.personal.businessbook.data.AccountKind
 import com.personal.businessbook.data.DayWithAmounts
 import com.personal.businessbook.data.DetailLine
+import com.personal.businessbook.data.defaultPayMethod
 import com.personal.businessbook.domain.Calculator
 import com.personal.businessbook.domain.DayInput
 import com.personal.businessbook.domain.DayResult
@@ -22,7 +23,14 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /** One line of the optional expense breakdown. [key] only identifies the row on screen. */
-data class ExpenseLine(val key: Long, val name: String = "", val amount: String = "", val isAdvance: Boolean = false) {
+data class ExpenseLine(
+    val key: Long,
+    val name: String = "",
+    val amount: String = "",
+    val isAdvance: Boolean = false,
+    /** Payment option id; new lines start with Cash. */
+    val methodId: Long? = null,
+) {
     val isBlank: Boolean get() = name.isBlank() && amount.isBlank()
     val isIncomplete: Boolean get() = !isBlank && (name.isBlank() || Money.parse(amount) == 0L)
 }
@@ -43,6 +51,10 @@ data class EntryUiState(
     val expenseLines: List<ExpenseLine> = emptyList(),
     /** The Expenses value typed before details were added, shown as a guide ("still to add"). */
     val expenseBeforeDetails: Long = 0,
+    /** Payment options for expense details: active ones plus any a saved line uses. */
+    val payMethods: List<Account> = emptyList(),
+    /** Option new detail lines start with (Cash). */
+    val defaultMethodId: Long? = null,
     val upiAccounts: List<Account> = emptyList(),
     val otherAccounts: List<Account> = emptyList(),
     val message: String? = null,
@@ -118,11 +130,15 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
     fun addExpenseLine() = _state.update {
         val key = (it.expenseLines.maxOfOrNull(ExpenseLine::key) ?: 0L) + 1
         val before = if (it.hasExpenseDetails) it.expenseBeforeDetails else Money.parse(it.expense)
-        it.copy(expenseLines = it.expenseLines + ExpenseLine(key), expenseBeforeDetails = before).withDetailsTotal()
+        it.copy(expenseLines = it.expenseLines + ExpenseLine(key, methodId = it.defaultMethodId), expenseBeforeDetails = before).withDetailsTotal()
     }
 
     fun onExpenseLineName(key: Long, v: String) = _state.update {
         it.copy(expenseLines = it.expenseLines.map { l -> if (l.key == key) l.copy(name = v) else l })
+    }
+
+    fun onExpenseLineMethod(key: Long, methodId: Long) = _state.update {
+        it.copy(expenseLines = it.expenseLines.map { l -> if (l.key == key) l.copy(methodId = methodId) else l })
     }
 
     fun onExpenseLineAdvance(key: Long, advance: Boolean) = _state.update {
@@ -186,7 +202,7 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
                 expense = input.expense,
                 cash = input.cash,
                 amounts = input.upi + input.other,
-                expenseItems = s.expenseLines.filterNot { it.isBlank }.map { DetailLine(it.name.trim(), Money.parse(it.amount), it.isAdvance) },
+                expenseItems = s.expenseLines.filterNot { it.isBlank }.map { DetailLine(it.name.trim(), Money.parse(it.amount), it.isAdvance, it.methodId) },
             )
             _state.update { it.copy(finished = true) }
         }
@@ -215,8 +231,12 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
             cash = text(record?.entry?.cash),
             amounts = saved.mapValues { (_, v) -> v.toString() },
             expenseLines = record?.expenseItems.orEmpty().sortedBy { it.sortOrder }
-                .mapIndexed { i, item -> ExpenseLine(key = i + 1L, name = item.name, amount = item.amount.toString(), isAdvance = item.isAdvance) },
+                .mapIndexed { i, item -> ExpenseLine(key = i + 1L, name = item.name, amount = item.amount.toString(), isAdvance = item.isAdvance, methodId = item.methodId) },
             expenseBeforeDetails = record?.entry?.expense ?: 0L,
+            payMethods = accounts.filter { a ->
+                a.kind == AccountKind.PAYMETHOD && (a.isActive || record?.expenseItems.orEmpty().any { it.methodId == a.id })
+            },
+            defaultMethodId = defaultPayMethod(accounts)?.id,
             upiAccounts = visible(AccountKind.UPI),
             otherAccounts = visible(AccountKind.OTHER),
         )

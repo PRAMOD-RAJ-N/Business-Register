@@ -6,7 +6,6 @@ import com.personal.businessbook.AppContainer
 import com.personal.businessbook.data.Account
 import com.personal.businessbook.data.AccountKind
 import com.personal.businessbook.data.DeletionPreview
-import com.personal.businessbook.data.PayType
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -32,18 +31,24 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun add(kind: AccountKind, name: String) = viewModelScope.launch { repository.addAccount(kind, name) }
     fun rename(account: Account, name: String) = viewModelScope.launch { repository.updateAccount(account.copy(name = name.trim())) }
-    fun setActive(account: Account, active: Boolean) = viewModelScope.launch { repository.updateAccount(account.copy(isActive = active)) }
-    fun move(account: Account, delta: Int) = viewModelScope.launch { repository.moveAccount(account, delta) }
-
-    /** Payment types offered in the Expenses tab; null while loading. */
-    val expensePayTypes: StateFlow<Set<PayType>?> =
-        repository.expensePayTypes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    /** Ticks or unticks a type; the last ticked type cannot be unticked. */
-    fun setExpensePayType(type: PayType, enabled: Boolean) = viewModelScope.launch {
-        val current = repository.expensePayTypes()
-        repository.setExpensePayTypes(if (enabled) current + type else current - type)
+    /** Turns an account on or off. The last active payment option cannot be turned off (expenses need one). */
+    fun setActive(account: Account, active: Boolean) = viewModelScope.launch {
+        if (!active && account.kind == AccountKind.PAYMETHOD &&
+            repository.allAccounts().count { it.kind == AccountKind.PAYMETHOD && it.isActive && it.id != account.id } == 0
+        ) {
+            _message.value = "Keep at least one payment option on"
+            return@launch
+        }
+        repository.updateAccount(account.copy(isActive = active))
     }
+
+    private val _message = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    /** One-off message for the Settings screen (shown as a snackbar), then cleared with [messageShown]. */
+    val message: StateFlow<String?> = _message
+
+    fun messageShown() { _message.value = null }
+    fun move(account: Account, delta: Int) = viewModelScope.launch { repository.moveAccount(account, delta) }
 
     fun validateBusinessName(name: String): String? =
         container.registry.validateName(name, excludingId = container.session?.business?.id)

@@ -57,7 +57,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.businessbook.BuildConfigInfo
 import com.personal.businessbook.data.Account
 import com.personal.businessbook.data.AccountKind
-import com.personal.businessbook.data.PayType
 import com.personal.businessbook.data.ThemeMode
 import com.personal.businessbook.ui.AppViewModelFactory
 import com.personal.businessbook.ui.components.SectionTitle
@@ -74,8 +73,16 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
     val businessName = LocalBusinessName.current
     var renameBusiness by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val message by vm.message.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(message) {
+        message?.let { snackbar.showSnackbar(it); vm.messageShown() }
+    }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Settings") }) },
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
+    ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -123,15 +130,15 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
                 onRename = { dialog = NameDialog(AccountKind.EXPENSE, it) },
             )
 
-            item { SectionTitle("Expense payment types") }
-            item {
-                Text(
-                    "Ticked types are offered under \"Paid by\" when adding an expense.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            item { SettingsCard { ExpensePayTypesSetting(vm) } }
+            accountSection(
+                title = "Payment options",
+                hint = "How money is paid: offered for expenses, expense details and payments (e.g. Cash, Online transfer, Cheque). Add your own.",
+                addLabel = "Add payment option",
+                list = accounts.orEmpty().filter { it.kind == AccountKind.PAYMETHOD },
+                vm = vm,
+                onAdd = { dialog = NameDialog(AccountKind.PAYMETHOD, null) },
+                onRename = { dialog = NameDialog(AccountKind.PAYMETHOD, it) },
+            )
 
             item { SectionTitle("App settings") }
             item {
@@ -161,6 +168,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
                 d.account != null -> "Rename"
                 d.kind == AccountKind.UPI -> "Add online account"
                 d.kind == AccountKind.EXPENSE -> "Add expense name"
+                d.kind == AccountKind.PAYMETHOD -> "Add payment option"
                 else -> "Add payment type"
             },
             initial = d.account?.name.orEmpty(),
@@ -331,23 +339,3 @@ private fun KeepMonthsSetting(vm: SettingsViewModel) {
     }
 }
 
-/** Tick boxes for the payment types shown in the Expenses tab. At least one stays ticked. */
-@Composable
-private fun ExpensePayTypesSetting(vm: SettingsViewModel) {
-    val enabled = vm.expensePayTypes.collectAsStateWithLifecycle().value ?: return
-    PayType.entries.forEach { type ->
-        val checked = type in enabled
-        // The last ticked type cannot be unticked.
-        val canChange = !checked || enabled.size > 1
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .toggleable(value = checked, enabled = canChange, role = Role.Checkbox, onValueChange = { vm.setExpensePayType(type, it) })
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(checked = checked, onCheckedChange = null, enabled = canChange)
-            Text(type.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
-        }
-    }
-}

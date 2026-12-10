@@ -293,3 +293,26 @@ fun AdvanceTag(modifier: Modifier = Modifier) {
         modifier = modifier,
     )
 }
+
+/** Single-choice chips for payment options (Cash, Online transfer, Cheque…). Turned-off options show "(off)". */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun PayMethodChips(
+    methods: List<com.personal.businessbook.data.Account>,
+    selectedId: Long?,
+    onClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        methods.forEach { m ->
+            androidx.compose.material3.FilterChip(
+                selected = m.id == selectedId,
+                onClick = { onClick(m.id) },
+                label = { Text(if (m.isActive) m.name else "${m.name} (off)") },
+            )
+        }
+    }
+}

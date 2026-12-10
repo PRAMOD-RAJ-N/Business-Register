@@ -7,12 +7,14 @@ import com.personal.businessbook.data.BookRepository
 import com.personal.businessbook.data.DB_VERSION
 import com.personal.businessbook.data.DetailLine
 import com.personal.businessbook.data.PayType
-import com.personal.businessbook.data.split
-import com.personal.businessbook.data.total
+import com.personal.businessbook.data.byType
+import com.personal.businessbook.data.payId
+import com.personal.businessbook.data.pays
 import com.personal.businessbook.e2e.data.DataTestSupport.accountsOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,7 +65,8 @@ class MigrationTest {
             (v1Tables + (if (version >= 2) v2Tables else emptyList()) + (if (version >= 3) v3Tables else emptyList()) +
                 (if (version >= 4) listOf("CREATE TABLE IF NOT EXISTS `business_setting` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))") else emptyList()) +
                 (if (version >= 5) v5Tables else emptyList()) +
-                (if (version >= 6) listOf("ALTER TABLE `expense` ADD COLUMN `payCheque` INTEGER NOT NULL DEFAULT 0") else emptyList()))
+                (if (version >= 6) listOf("ALTER TABLE `expense` ADD COLUMN `payCheque` INTEGER NOT NULL DEFAULT 0") else emptyList()) +
+                (if (version >= 7) listOf("ALTER TABLE `expense_item` ADD COLUMN `isAdvance` INTEGER NOT NULL DEFAULT 0") else emptyList()))
                 .forEach(db::execSQL)
             db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
             db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'old-version-$version')")
@@ -114,7 +117,7 @@ class MigrationTest {
             assertEquals(DB_VERSION, db.openHelper.readableDatabase.version)
             val month = YearMonth.from(day)
             repo.savePayment(0, day, 10, null, "after migration")
-            repo.saveExpense(0, day, null, "Tea", mapOf(PayType.CASH to 15), "")
+            repo.saveExpense(0, day, null, "Tea", repo.pays(PayType.CASH to 15), "")
             assertEquals(2, repo.keepMonths()) // no setting yet => default
             repo.setKeepMonths(3)
             assertEquals(3, repo.keepMonths())
@@ -127,13 +130,21 @@ class MigrationTest {
             assertEquals(if (fromVersion >= 2) 2 else 1, payments.size)
             val expenses = repo.observeExpenses(month).first()
             assertEquals(if (fromVersion >= 3) 2 else 1, expenses.size)
-            // v6: old expenses have no cheque amount; cheque can be saved; all pay types offered by default.
-            if (fromVersion >= 3) assertEquals(0L, expenses.first { it.headId == 4L }.payCheque)
-            assertEquals(PayType.entries.toSet(), repo.expensePayTypes())
-            repo.saveExpense(0, day, null, "Rent", mapOf(PayType.CHEQUE to 5_000, PayType.CASH to 10), "")
-            val rent = repo.observeExpenses(month).first().first { it.name == "Rent" }
-            assertEquals(mapOf(PayType.CASH to 10L, PayType.CHEQUE to 5_000L), rent.split())
-            assertEquals(5_010L, rent.total())
+            // v8: the old fixed columns became payment option rows (Cash 60 + UPI 40 kept exactly).
+            if (fromVersion >= 3) assertEquals(mapOf(PayType.CASH to 60L, PayType.UPI to 40L), repo.byType(expenses.first { it.expense.headId == 4L }))
+            val options = repo.accountsOf(AccountKind.PAYMETHOD)
+            assertEquals(listOf("Cash", "UPI", "Online transfer", "Card", "Cheque", "Other"), options.map { it.name })
+            assertTrue("no old setting => all on", options.all { it.isActive })
+            repo.saveExpense(0, day, null, "Rent", repo.pays(PayType.CHEQUE to 5_000, PayType.CASH to 10, PayType.ONLINE to 1), "")
+            val rent = repo.observeExpenses(month).first().first { it.expense.name == "Rent" }
+            assertEquals(mapOf(PayType.CASH to 10L, PayType.ONLINE to 1L, PayType.CHEQUE to 5_000L), repo.byType(rent))
+            assertEquals(5_011L, rent.total)
+            // Payments: old ones have no "Paid by"; a new one can have it.
+            if (fromVersion >= 2) assertNull(payments.first { it.note == "supplier" }.payMethodId)
+            repo.savePayment(0, day, 20, 1L, "by cheque", repo.payId(PayType.CHEQUE))
+            assertEquals(repo.payId(PayType.CHEQUE), repo.observePayments(month).first().first { it.note == "by cheque" }.payMethodId)
+            // Old expense details became Cash.
+            if (fromVersion >= 5) assertEquals(repo.payId(PayType.CASH), repo.getDay(day)!!.expenseItems.single { it.name == "Old milk" }.methodId)
             // New data can also be written into old-era tables, including amounts for old accounts.
             repo.saveDay(0, day.plusDays(1), 100, 0, 0, mapOf(1L to 100L))
             assertEquals(2, repo.observeMonth(month).first().size)
@@ -196,16 +207,46 @@ class MigrationTest {
     }
 
     @Test
-    fun expensePayTypesSettingRoundTrip() = runBlocking {
-        createOldDb("v5b.db", 5)
-        val db = DataTestSupport.open("v5b.db")
+    fun migrateFrom7To8() {
+        createOldDb("v7.db", 7)
+        openAndVerifyCommon("v7.db", 7)
+    }
+
+    @Test
+    fun migrateFrom7To8HonoursTickedPayTypesAndMovesEveryColumn() = runBlocking {
+        createOldDb("v7b.db", 7)
+        val raw = android.database.sqlite.SQLiteDatabase.openDatabase(
+            DataTestSupport.context.getDatabasePath("v7b.db").path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE,
+        )
+        raw.execSQL("INSERT INTO business_setting (`key`, value) VALUES ('expense_pay_types', 'CASH,CHEQUE')")
+        raw.execSQL(
+            "INSERT INTO expense (date, headId, name, payCash, payUpi, payCard, payCheque, payOther, note, createdAt) " +
+                "VALUES (?, NULL, 'All five', 1, 2, 3, 4, 5, 'n', 1)",
+            arrayOf(day.toEpochDay()),
+        )
+        raw.close()
+        val db = DataTestSupport.open("v7b.db")
         try {
             val repo = BookRepository(db)
-            repo.setExpensePayTypes(setOf(PayType.CHEQUE, PayType.CASH))
-            assertEquals(setOf(PayType.CASH, PayType.CHEQUE), repo.expensePayTypes())
-            assertEquals(setOf(PayType.CASH, PayType.CHEQUE), repo.expensePayTypes.first())
-            repo.setExpensePayTypes(emptySet()) // ignored: at least one must stay
-            assertEquals(setOf(PayType.CASH, PayType.CHEQUE), repo.expensePayTypes())
+            val options = repo.accountsOf(AccountKind.PAYMETHOD).associate { it.name to it.isActive }
+            assertEquals(
+                mapOf("Cash" to true, "UPI" to false, "Online transfer" to true, "Card" to false, "Cheque" to true, "Other" to false),
+                options,
+            )
+            val all = repo.observeExpenses(YearMonth.from(day)).first().first { it.expense.name == "All five" }
+            assertEquals(
+                mapOf(PayType.CASH to 1L, PayType.UPI to 2L, PayType.CARD to 3L, PayType.CHEQUE to 4L, PayType.OTHER to 5L),
+                repo.byType(all),
+            )
+            assertEquals("n", all.expense.note)
+            // The old setting is gone; deleting an expense removes its split rows too.
+            db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM business_setting WHERE `key` = 'expense_pay_types'").use { c ->
+                c.moveToFirst(); assertEquals(0, c.getInt(0))
+            }
+            repo.deleteExpense(all.expense.id)
+            db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM expense_pay WHERE expenseId = ${all.expense.id}").use { c ->
+                c.moveToFirst(); assertEquals(0, c.getInt(0))
+            }
         } finally {
             db.close()
         }
@@ -225,7 +266,7 @@ class MigrationTest {
             // Starter names are added in order 0,1,2 and no default UPI/OTHER seeding happens on upgrade.
             val repo = BookRepository(db)
             assertEquals(listOf(0, 1, 2), repo.accountsOf(AccountKind.EXPENSE).map { it.sortOrder })
-            assertEquals(6, repo.allAccounts().size)
+            assertEquals(12, repo.allAccounts().size) // 3 old + 3 expense names + 6 payment options
             repo.addAccount(AccountKind.EXPENSE, "Rent")
             assertEquals(3, repo.accountsOf(AccountKind.EXPENSE).last().sortOrder)
         } finally {

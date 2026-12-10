@@ -33,6 +33,10 @@ data class PaymentEditUiState(
     val note: String = "",
     /** UPI accounts (settings order), Cash last. */
     val sources: List<PaymentSourceOption> = emptyList(),
+    /** Optional "Paid by" payment option id (Cheque, Online transfer…); null = not given. */
+    val payMethodId: Long? = null,
+    /** Payment options offered for "Paid by": active ones, plus the saved one if turned off. */
+    val payMethods: List<com.personal.businessbook.data.Account> = emptyList(),
     val finished: Boolean = false,
 ) {
     val isExisting: Boolean get() = id != 0L
@@ -64,6 +68,7 @@ class PaymentEditViewModel(private val container: AppContainer, savedState: Save
                 upi += PaymentSourceOption(currentAccountId, "Account $currentAccountId")
             }
             val sources = upi + PaymentSourceOption(null, CASH_NAME)
+            val payMethods = accounts.filter { it.kind == AccountKind.PAYMETHOD && (it.isActive || it.id == existing?.payMethodId) }
 
             _state.value = if (existing != null) {
                 val saved = LocalDate.ofEpochDay(existing.date)
@@ -76,9 +81,11 @@ class PaymentEditViewModel(private val container: AppContainer, savedState: Save
                     accountId = existing.accountId,
                     note = existing.note.take(PAYMENT_NOTE_MAX),
                     sources = sources,
+                    payMethodId = existing.payMethodId,
+                    payMethods = payMethods,
                 )
             } else {
-                PaymentEditUiState(loading = false, date = today, sources = sources)
+                PaymentEditUiState(loading = false, date = today, sources = sources, payMethods = payMethods)
             }
         }
     }
@@ -86,6 +93,9 @@ class PaymentEditViewModel(private val container: AppContainer, savedState: Save
     fun onAmount(v: String) = _state.update { it.copy(amount = AmountExpression.sanitize(v)) }
     fun onNote(v: String) = _state.update { it.copy(note = v.replace('\n', ' ').take(PAYMENT_NOTE_MAX)) }
     fun onSource(option: PaymentSourceOption) = _state.update { it.copy(sourceChosen = true, accountId = option.accountId) }
+
+    /** Picks the "Paid by" option; picking the chosen one again clears it (it is optional). */
+    fun onPayMethod(id: Long) = _state.update { it.copy(payMethodId = if (it.payMethodId == id) null else id) }
 
     fun onDateSelected(date: LocalDate) {
         if (!Retention.isDateAllowed(date, LocalDate.now(), container.keepMonths.value)) return
@@ -102,6 +112,7 @@ class PaymentEditViewModel(private val container: AppContainer, savedState: Save
                 amount = s.amountValue,
                 accountId = s.accountId,
                 note = s.note,
+                payMethodId = s.payMethodId,
             )
             _state.update { it.copy(finished = true) }
         }

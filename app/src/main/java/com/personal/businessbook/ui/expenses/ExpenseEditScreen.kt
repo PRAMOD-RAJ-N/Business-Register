@@ -62,7 +62,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.personal.businessbook.data.PayType
+import com.personal.businessbook.data.Account
 import com.personal.businessbook.domain.Money
 import com.personal.businessbook.domain.Retention
 import com.personal.businessbook.ui.LocalKeepMonths
@@ -191,25 +191,25 @@ private fun ExpenseForm(state: ExpenseEditUiState, vm: ExpenseEditViewModel, onP
         }
 
         SectionTitle("Paid by")
-        state.payTypes.forEach { type ->
-            key(type) {
-                val checked = type in state.selected
+        state.payMethods.forEach { method ->
+            key(method.id) {
+                val checked = method.id in state.selected
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .toggleable(value = checked, onValueChange = { vm.onToggle(type, it) }, role = Role.Checkbox)
+                        .toggleable(value = checked, onValueChange = { vm.onToggle(method.id, it) }, role = Role.Checkbox)
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked = checked, onCheckedChange = null)
                     Text(
-                        type.label,
+                        if (method.isActive) method.name else "${method.name} (off)",
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(start = 12.dp),
                     )
                 }
                 if (checked) {
-                    AmountTypeField(type, state.amounts[type].orEmpty(), onChange = { vm.onAmount(type, it) })
+                    AmountTypeField(method, state.amounts[method.id].orEmpty(), onChange = { vm.onAmount(method.id, it) })
                 }
             }
         }
@@ -231,11 +231,11 @@ private fun ExpenseForm(state: ExpenseEditUiState, vm: ExpenseEditViewModel, onP
 
 /** Amount for one ticked payment type; takes focus when it appears empty. */
 @Composable
-private fun AmountTypeField(type: PayType, value: String, onChange: (String) -> Unit) {
+private fun AmountTypeField(method: Account, value: String, onChange: (String) -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (value.isEmpty()) focus.requestFocus() }
     AmountField(
-        "${type.label} amount",
+        "${method.name} amount",
         value,
         onChange,
         Modifier.padding(start = 36.dp).focusRequester(focus),
