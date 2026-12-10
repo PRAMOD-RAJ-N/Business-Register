@@ -10,6 +10,7 @@ import com.personal.businessbook.domain.Money
 import com.personal.businessbook.domain.Retention
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -49,6 +50,10 @@ data class PaymentEditUiState(
 class PaymentEditViewModel(private val container: AppContainer, savedState: SavedStateHandle) : ViewModel() {
 
     private val repository = container.repository
+
+    /** Days that get a dot on the date picker. */
+    val markedDates: StateFlow<Set<java.time.LocalDate>> =
+        repository.paymentDates.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptySet())
     private val _state = MutableStateFlow(PaymentEditUiState())
     val state: StateFlow<PaymentEditUiState> = _state.asStateFlow()
 
@@ -85,7 +90,7 @@ class PaymentEditViewModel(private val container: AppContainer, savedState: Save
                     payMethods = payMethods,
                 )
             } else {
-                PaymentEditUiState(loading = false, date = today, sources = sources, payMethods = payMethods)
+                PaymentEditUiState(loading = false, date = container.defaultNewDate(today), sources = sources, payMethods = payMethods)
             }
         }
     }

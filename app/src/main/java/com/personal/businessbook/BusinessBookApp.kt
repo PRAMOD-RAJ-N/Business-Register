@@ -151,6 +151,17 @@ class AppContainer(private val context: Context) {
         registry.get(current.business.id)?.let { current.business = it }
     }
 
+    /**
+     * Starting date for a new expense / payment: today when the selected month is the current one,
+     * otherwise the last day of the selected month, so the new record lands in the month being viewed.
+     */
+    fun defaultNewDate(today: LocalDate = LocalDate.now()): LocalDate {
+        val month = selectedMonth.value
+        if (month == YearMonth.from(today)) return today
+        val date = month.atEndOfMonth()
+        return if (Retention.isDateAllowed(date, today, keepMonths.value)) date else today
+    }
+
     /** Called on app start: if the month list rolled over, jump back to the current month. */
     fun ensureValidMonth(today: LocalDate = LocalDate.now()) {
         if (selectedMonth.value !in Retention.availableMonths(today, keepMonths.value)) {

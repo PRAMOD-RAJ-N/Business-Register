@@ -6,12 +6,12 @@ import androidx.lifecycle.viewModelScope
 import com.personal.businessbook.AppContainer
 import com.personal.businessbook.data.Account
 import com.personal.businessbook.data.AccountKind
-import com.personal.businessbook.data.defaultPayMethod
 import com.personal.businessbook.domain.AmountExpression
 import com.personal.businessbook.domain.Money
 import com.personal.businessbook.domain.Retention
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -59,6 +59,10 @@ data class ExpenseEditUiState(
 class ExpenseEditViewModel(private val container: AppContainer, savedState: SavedStateHandle) : ViewModel() {
 
     private val repository = container.repository
+
+    /** Days that get a dot on the date picker. */
+    val markedDates: StateFlow<Set<java.time.LocalDate>> =
+        repository.expenseDates.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptySet())
     private val _state = MutableStateFlow(ExpenseEditUiState())
     val state: StateFlow<ExpenseEditUiState> = _state.asStateFlow()
 
@@ -97,9 +101,9 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
             } else {
                 val active = methods.filter { it.isActive }
                 ExpenseEditUiState(
-                    loading = false, headId = headId, headName = headName, date = today, payMethods = active,
-                    // Cash (or the only/first option) is ticked to start with; the user can change it.
-                    selected = setOfNotNull(defaultPayMethod(accounts)?.id),
+                    loading = false, headId = headId, headName = headName, date = container.defaultNewDate(today), payMethods = active,
+                    // Nothing is ticked to start with: the user picks how this expense was paid.
+                    selected = emptySet(),
                 )
             }
         }
