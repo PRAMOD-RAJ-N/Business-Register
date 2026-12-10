@@ -139,6 +139,25 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
                 onAdd = { dialog = NameDialog(AccountKind.PAYMETHOD, null) },
                 onRename = { dialog = NameDialog(AccountKind.PAYMETHOD, it) },
             )
+            item {
+                val defaultId by vm.defaultPayMethodId.collectAsStateWithLifecycle()
+                SettingsCard {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Default for daily expense details", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "New lines under \"Add in detail\" start with this; each line can still be changed. The Expenses tab has no default.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        com.personal.businessbook.ui.components.PayMethodChips(
+                            methods = accounts.orEmpty().filter { it.kind == AccountKind.PAYMETHOD && it.isActive },
+                            selectedId = defaultId,
+                            onClick = { vm.setDefaultPayMethod(it) },
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+            }
 
             item { SectionTitle("App settings") }
             item {

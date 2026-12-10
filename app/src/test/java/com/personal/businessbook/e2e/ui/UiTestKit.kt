@@ -1,5 +1,6 @@
 package com.personal.businessbook.e2e.ui
 
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -98,4 +99,20 @@ fun SemanticsNodeInteractionsProvider.clickText(text: String) =
 fun SemanticsNodeInteractionsProvider.scrollListTo(matcher: SemanticsMatcher): SemanticsNodeInteraction {
     onNode(hasScrollAction()).performScrollToNode(matcher)
     return onNode(matcher)
+}
+
+/** Home → "+ Add" → "Today's entry". */
+fun ComposeTestRule.openTodayFromHome() {
+    onNodeWithText("Add", useUnmergedTree = true).performClick()
+    waitForText("Today's entry")
+    tapInSheet("Today's entry")
+}
+
+/**
+ * Taps a row inside a ModalBottomSheet. Robolectric does not route simulated touches into the
+ * sheet's own window, so the row's click action is invoked directly (real devices tap normally).
+ */
+fun ComposeTestRule.tapInSheet(text: String) {
+    onNodeWithText(text).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+    waitForIdle()
 }

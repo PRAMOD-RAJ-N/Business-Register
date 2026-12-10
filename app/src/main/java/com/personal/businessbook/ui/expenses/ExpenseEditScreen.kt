@@ -124,8 +124,10 @@ fun ExpenseEditScreen(onBack: () -> Unit, vm: ExpenseEditViewModel = viewModel(f
     }
 
     if (showDatePicker) {
+        val markedDates by vm.markedDates.collectAsStateWithLifecycle()
         ExpenseDatePicker(
             initial = state.date,
+            marked = markedDates,
             onDismiss = { showDatePicker = false },
             onPicked = { showDatePicker = false; vm.onDateSelected(it) },
         )
@@ -267,29 +269,15 @@ private fun SaveBar(state: ExpenseEditUiState, onSave: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ExpenseDatePicker(initial: LocalDate, onDismiss: () -> Unit, onPicked: (LocalDate) -> Unit) {
-    val keepMonths = LocalKeepMonths.current
-    val today = LocalDate.now()
-    val pickerState = rememberDatePickerState(
-        initialSelectedDateMillis = initial.toEpochDay() * DAY_MS,
-        selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) =
-                Retention.isDateAllowed(LocalDate.ofEpochDay(Math.floorDiv(utcTimeMillis, DAY_MS)), today, keepMonths)
-
-            override fun isSelectableYear(year: Int) = year in (today.year - 2)..today.year
-        },
+private fun ExpenseDatePicker(initial: LocalDate, marked: Set<LocalDate>, onDismiss: () -> Unit, onPicked: (LocalDate) -> Unit) {
+    com.personal.businessbook.ui.components.MarkedDatePickerDialog(
+        initial = initial,
+        marked = marked,
+        markLabel = "Has expenses",
+        keepMonths = LocalKeepMonths.current,
+        onDismiss = onDismiss,
+        onPicked = onPicked,
+        confirmLabel = "OK",
     )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = {
-                pickerState.selectedDateMillis?.let { onPicked(LocalDate.ofEpochDay(Math.floorDiv(it, DAY_MS))) } ?: onDismiss()
-            }) { Text("OK") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    ) {
-        DatePicker(state = pickerState)
-    }
 }

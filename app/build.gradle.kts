@@ -21,8 +21,8 @@ android {
         applicationId = "com.personal.businessbook"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.16"
+        versionCode = 19
+        versionName = "1.18"
     }
 
     signingConfigs {

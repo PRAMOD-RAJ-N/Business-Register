@@ -31,7 +31,7 @@ class ExpenseDetailsUiTest {
         rule.waitForText("My Business")
         rule.onNodeWithText("My Business").performClick()
         rule.waitForText("Switch business")
-        rule.onNodeWithText("Today", useUnmergedTree = true).performClick()
+        rule.openTodayFromHome()
         rule.waitForNode(field("Business"))
 
         rule.typeInto("Business", "70000")
@@ -70,6 +70,8 @@ class ExpenseDetailsUiTest {
         rule.onNode(button("Day-wise report")).performClick()
         rule.waitForText("Day-wise report")
         rule.waitForText("Ration · Cash")
+        // Calendar dot: today has something recorded.
+        rule.onNode(hasContentDescription("today, something recorded", substring = true)).assertExists()
         rule.onNodeWithText("Water · Online transfer").performScrollTo().assertExists()
         rule.onNodeWithText("Total of details").assertExists()
         rule.onNodeWithText("ADVANCE").assertExists()
@@ -83,7 +85,7 @@ class ExpenseDetailsUiTest {
         rule.waitForText("My Business")
         rule.onNodeWithText("My Business").performClick()
         rule.waitForText("Switch business")
-        rule.onNodeWithText("Today", useUnmergedTree = true).performClick()
+        rule.openTodayFromHome()
         rule.waitForNode(field("Business"))
         rule.typeInto("Business", "1000")
         rule.onNode(button("Save")).performClick()

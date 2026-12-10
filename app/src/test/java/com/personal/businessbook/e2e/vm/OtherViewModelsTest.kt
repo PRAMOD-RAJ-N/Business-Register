@@ -173,11 +173,10 @@ class OtherViewModelsTest : VmTestBase() {
         val ids = runBlocking { c.repository.payIds() }
         val veg = vm(ExpenseEditViewModel::class) { ExpenseEditViewModel(c, saved("head" to heads[0].id)) }
         assertEquals("Vegetable", veg.state.await { !it.loading }.headName)
-        // Payment options come from Settings (Online transfer included); Cash starts ticked.
+        // Payment options come from Settings (Online transfer included); nothing is ticked to start with.
         assertEquals(listOf("Cash", "UPI", "Online transfer", "Card", "Cheque", "Other"), veg.state.value.payMethods.map { it.name })
-        assertEquals(setOf(ids.getValue(PayType.CASH)), veg.state.value.selected)
+        assertEquals(emptySet<Long>(), veg.state.value.selected)
         assertFalse("amount required", veg.state.value.canSave)
-        veg.onToggle(ids.getValue(PayType.CASH), false)
         veg.onAmount(ids.getValue(PayType.CASH), "500")
         veg.onAmount(ids.getValue(PayType.UPI), "200+100")
         assertFalse("nothing ticked", veg.state.value.canSave)
@@ -278,10 +277,34 @@ class OtherViewModelsTest : VmTestBase() {
         assertEquals("Keep at least one payment option on", v.message.await { it != null })
         assertTrue(runBlocking { c.repository.allAccounts() }.first { it.name == "Cash" && it.kind == AccountKind.PAYMETHOD }.isActive)
         v.setActive(list.first { it.name == "NEFT" }, true)
+        v.accounts.await(what = "NEFT on") { a -> a!!.any { it.name == "NEFT" && it.isActive } }
         val pay = vm(com.personal.businessbook.ui.payments.PaymentEditViewModel::class) {
             com.personal.businessbook.ui.payments.PaymentEditViewModel(c, saved())
         }
         assertEquals(listOf("Cash", "NEFT"), pay.state.await { !it.loading }.payMethods.map { it.name })
+    }
+
+    @Test
+    fun defaultPayMethodSetting_usedByDailyDetails_fallsBackToCash() {
+        val v = vm(SettingsViewModel::class) { SettingsViewModel(c) }
+        val ids = runBlocking { c.repository.payIds() }
+        val cash = ids.getValue(PayType.CASH)
+        val upi = ids.getValue(PayType.UPI)
+        assertEquals("Cash until something is chosen", cash, v.defaultPayMethodId.await { it != null })
+
+        v.setDefaultPayMethod(upi)
+        assertEquals(upi, v.defaultPayMethodId.await { it == upi })
+        fun entryDefault(): Long? {
+            val e = vm(com.personal.businessbook.ui.entry.EntryViewModel::class) { com.personal.businessbook.ui.entry.EntryViewModel(c, saved()) }
+            return e.state.await { !it.loading }.defaultMethodId
+        }
+        assertEquals("daily details start with the Settings choice", upi, entryDefault())
+
+        // Turning the chosen option off falls back to Cash.
+        val upiAccount = runBlocking { c.repository.allAccounts() }.first { it.id == upi }
+        v.setActive(upiAccount, false)
+        assertEquals(cash, v.defaultPayMethodId.await { it == cash })
+        assertEquals(cash, entryDefault())
     }
 
     @Test

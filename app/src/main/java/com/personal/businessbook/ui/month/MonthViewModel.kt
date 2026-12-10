@@ -45,6 +45,10 @@ class MonthViewModel(private val container: AppContainer) : ViewModel() {
 
     private val repository = container.repository
 
+    /** Days that get a dot on the date picker. */
+    val markedDates: StateFlow<Set<java.time.LocalDate>> =
+        repository.entryDates.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptySet())
+
     val state: StateFlow<MonthUiState> = container.monthAndKeep
         .flatMapLatest { (month, keep) -> repository.observeMonth(month).map { Triple(month, keep, it) } }
         .combine(repository.accounts) { (month, keep, entries), accounts -> buildMonthState(month, entries, accounts, keep) }
@@ -61,6 +65,11 @@ class MonthViewModel(private val container: AppContainer) : ViewModel() {
                 totals = MonthResult.EMPTY,
             ),
         )
+
+    /** Active monthly expense names (Settings order), for "+ Add → Expense" on Home. */
+    val expenseNames: StateFlow<List<Account>> = repository.accounts
+        .map { list -> list.filter { it.kind == AccountKind.EXPENSE && it.isActive } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun selectMonth(month: YearMonth) {
         container.selectedMonth.value = month

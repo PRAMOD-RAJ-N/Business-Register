@@ -49,6 +49,11 @@ data class DayReportUiState(
 /** Day-wise report: everything recorded on one chosen date. View only. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DayReportViewModel(private val container: AppContainer) : ViewModel() {
+    private val repository = container.repository
+
+    /** Days that get a dot on the date picker. */
+    val markedDates: StateFlow<Set<java.time.LocalDate>> =
+        repository.recordedDates.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptySet())
 
     private val selected = MutableStateFlow(LocalDate.now())
     val date: StateFlow<LocalDate> = selected.asStateFlow()

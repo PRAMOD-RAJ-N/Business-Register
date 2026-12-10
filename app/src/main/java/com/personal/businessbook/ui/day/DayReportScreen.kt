@@ -64,21 +64,7 @@ fun DayReportScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val selected by vm.date.collectAsStateWithLifecycle()
     val keepMonths = LocalKeepMonths.current
-    val today = LocalDate.now()
-    val picker = rememberDatePickerState(
-        initialSelectedDateMillis = selected.toEpochDay() * DAY_MS,
-        selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) =
-                Retention.isDateAllowed(LocalDate.ofEpochDay(Math.floorDiv(utcTimeMillis, DAY_MS)), today, keepMonths)
-
-            override fun isSelectableYear(year: Int) = year in (today.year - 2)..today.year
-        },
-    )
-    LaunchedEffect(picker) {
-        snapshotFlow { picker.selectedDateMillis }.collect { ms ->
-            if (ms != null) vm.select(LocalDate.ofEpochDay(Math.floorDiv(ms, DAY_MS)))
-        }
-    }
+    val markedDates by vm.markedDates.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -93,7 +79,13 @@ fun DayReportScreen(
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
         ) {
-            DatePicker(state = picker, title = null, headline = null, showModeToggle = false)
+            com.personal.businessbook.ui.components.MarkedCalendar(
+                selected = selected,
+                onSelect = vm::select,
+                marked = markedDates,
+                markLabel = "Something recorded",
+                keepMonths = keepMonths,
+            )
             HorizontalDivider()
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(

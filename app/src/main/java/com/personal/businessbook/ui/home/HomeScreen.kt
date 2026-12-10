@@ -1,5 +1,24 @@
 package com.personal.businessbook.ui.home
 
+import com.personal.businessbook.ui.components.AppIcons
+import com.personal.businessbook.ui.LocalKeepMonths
+import com.personal.businessbook.domain.Retention
+import com.personal.businessbook.data.Account
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,9 +81,16 @@ private val DayFormat = DateTimeFormatter.ofPattern("dd EEE")
 fun HomeScreen(
     onOpenDay: (LocalDate) -> Unit,
     onSwitchBusiness: () -> Unit,
+    onAddPayment: () -> Unit = {},
+    /** null = one-off "Other expense". */
+    onAddExpense: (Long?) -> Unit = {},
     vm: MonthViewModel = viewModel(factory = AppViewModelFactory),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val expenseNames by vm.expenseNames.collectAsStateWithLifecycle()
+    val markedDates by vm.markedDates.collectAsStateWithLifecycle()
+    var showAdd by rememberSaveable { mutableStateOf(false) }
+    var pickDate by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -76,9 +102,9 @@ fun HomeScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { onOpenDay(LocalDate.now()) },
+                onClick = { showAdd = true },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Today") },
+                text = { Text("Add") },
             )
         },
     ) { padding ->
@@ -98,7 +124,7 @@ fun HomeScreen(
                 item {
                     EmptyState(
                         "No entries for ${state.month.format(MonthTitle)}",
-                        "Tap \"Today\" to add today's figures.",
+                        "Tap \"+ Add\" to add today's figures, a payment or an expense.",
                     )
                 }
             } else {
@@ -109,6 +135,89 @@ fun HomeScreen(
             }
         }
     }
+
+    if (showAdd) {
+        QuickAddSheet(
+            todaySaved = state.days.any { it.date == LocalDate.now() },
+            expenseNames = expenseNames,
+            onDismiss = { showAdd = false },
+            onToday = { showAdd = false; onOpenDay(LocalDate.now()) },
+            onAnotherDay = { showAdd = false; pickDate = true },
+            onPayment = { showAdd = false; onAddPayment() },
+            onExpense = { head -> showAdd = false; onAddExpense(head) },
+        )
+    }
+    if (pickDate) {
+        AnyDayPicker(initial = LocalDate.now(), marked = markedDates, onDismiss = { pickDate = false }, onPicked = { pickDate = false; onOpenDay(it) })
+    }
+}
+
+/** "+ Add" menu: everything that can be added, one tap from Home. Expense first lists the expense names. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickAddSheet(
+    todaySaved: Boolean,
+    expenseNames: List<Account>,
+    onDismiss: () -> Unit,
+    onToday: () -> Unit,
+    onAnotherDay: () -> Unit,
+    onPayment: () -> Unit,
+    onExpense: (Long?) -> Unit,
+) {
+    var choosingExpense by rememberSaveable { mutableStateOf(false) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        // Short menu: open fully, never half-way.
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
+            if (!choosingExpense) {
+                Text("Add", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+                QuickAddItem(Icons.Filled.Edit, "Today's entry", if (todaySaved) "Already saved — opens it to edit" else "Business, expenses, online, cash", onToday)
+                QuickAddItem(Icons.Filled.DateRange, "Entry for another day", "Pick a date", onAnotherDay)
+                QuickAddItem(AppIcons.Payments, "Payment", "Money paid from an online account or Cash", onPayment)
+                QuickAddItem(AppIcons.Receipt, "Expense", "Vegetable, Gas, Ration… or another expense", { choosingExpense = true })
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    IconButton(onClick = { choosingExpense = false }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to add menu")
+                    }
+                    Text("Which expense?", style = MaterialTheme.typography.titleLarge)
+                }
+                expenseNames.forEach { head ->
+                    QuickAddItem(AppIcons.Receipt, head.name, null) { onExpense(head.id) }
+                }
+                QuickAddItem(Icons.Filled.Add, OTHER_EXPENSE_LABEL, "One-off: type its own name", { onExpense(null) })
+            }
+        }
+    }
+}
+
+private const val OTHER_EXPENSE_LABEL = "Other expense"
+
+@Composable
+private fun QuickAddItem(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = subtitle?.let { { Text(it) } },
+        leadingContent = { Icon(icon, contentDescription = null) },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+/** Date picker for "Entry for another day": only dates inside the kept months, never the future. */
+/** Date picker for "Entry for another day": days with a saved entry show a dot. */
+@Composable
+private fun AnyDayPicker(initial: LocalDate, marked: Set<LocalDate>, onDismiss: () -> Unit, onPicked: (LocalDate) -> Unit) {
+    com.personal.businessbook.ui.components.MarkedDatePickerDialog(
+        initial = initial,
+        marked = marked,
+        markLabel = "Entry saved",
+        keepMonths = LocalKeepMonths.current,
+        onDismiss = onDismiss,
+        onPicked = onPicked,
+        confirmLabel = "Open",
+    )
 }
 
 @Composable

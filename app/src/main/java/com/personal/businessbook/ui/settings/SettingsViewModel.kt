@@ -42,6 +42,14 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         repository.updateAccount(account.copy(isActive = active))
     }
 
+    /** Payment option that new daily expense details start with (Settings choice, else Cash). */
+    val defaultPayMethodId: StateFlow<Long?> =
+        kotlinx.coroutines.flow.combine(repository.accounts, repository.defaultPayMethodSetting) { list, chosen ->
+            com.personal.businessbook.data.defaultPayMethod(list, chosen)?.id
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setDefaultPayMethod(id: Long) = viewModelScope.launch { repository.setDefaultPayMethod(id) }
+
     private val _message = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     /** One-off message for the Settings screen (shown as a snackbar), then cleared with [messageShown]. */

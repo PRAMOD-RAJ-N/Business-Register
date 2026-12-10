@@ -103,7 +103,12 @@ fun AppNav(onSwitchBusiness: () -> Unit) {
             popExitTransition = { ExitTransition.None },
         ) {
             composable(Routes.HOME) {
-                HomeScreen(onOpenDay = { nav.navigate(Routes.entry(it)) }, onSwitchBusiness = onSwitchBusiness)
+                HomeScreen(
+                    onOpenDay = { nav.navigate(Routes.entry(it)) },
+                    onSwitchBusiness = onSwitchBusiness,
+                    onAddPayment = { nav.navigate(Routes.payment(0)) },
+                    onAddExpense = { head -> nav.navigate(Routes.expense(0, head)) },
+                )
             }
             composable(Routes.MONTH) {
                 MonthScreen(

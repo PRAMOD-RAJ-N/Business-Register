@@ -17,6 +17,16 @@ class BookRepository(db: AppDatabase) {
 
     val accounts: Flow<List<Account>> = accountDao.observeAll()
 
+    /** Days with a saved daily entry / payment / Expense Register entry (dots on the calendars). */
+    val entryDates: Flow<Set<LocalDate>> = entryDao.observeDates().map { it.toDates() }
+    val paymentDates: Flow<Set<LocalDate>> = paymentDao.observeDates().map { it.toDates() }
+    val expenseDates: Flow<Set<LocalDate>> = expenseDao.observeDates().map { it.toDates() }
+
+    /** Days with anything recorded (Day-wise report). */
+    val recordedDates: Flow<Set<LocalDate>> = combine(entryDates, paymentDates, expenseDates) { a, b, c -> a + b + c }
+
+    private fun List<Long>.toDates(): Set<LocalDate> = mapTo(HashSet()) { LocalDate.ofEpochDay(it) }
+
     suspend fun allAccounts(): List<Account> = accountDao.getAll()
 
     fun observeMonth(month: YearMonth): Flow<List<DayWithAmounts>> =
@@ -70,11 +80,19 @@ class BookRepository(db: AppDatabase) {
     suspend fun setKeepMonths(months: Int) =
         settingDao.put(BusinessSetting(KEY_KEEP_MONTHS, Retention.clamp(months).toString()))
 
+    /** The payment option chosen in Settings as the default for daily expense details (null = not chosen). */
+    val defaultPayMethodSetting: Flow<Long?> =
+        settingDao.observe(KEY_DEFAULT_PAY_METHOD).map { it?.toLongOrNull() }
+
+    suspend fun savedDefaultPayMethodId(): Long? = settingDao.get(KEY_DEFAULT_PAY_METHOD)?.toLongOrNull()
+
+    suspend fun setDefaultPayMethod(id: Long) = settingDao.put(BusinessSetting(KEY_DEFAULT_PAY_METHOD, id.toString()))
+
     /**
-     * The payment option new expense details and expenses start with: the active one named "Cash",
-     * otherwise the first active payment option.
+     * The payment option new daily expense details start with: the one chosen in Settings if it is on,
+     * otherwise the active one named "Cash", otherwise the first active payment option.
      */
-    suspend fun defaultPayMethodId(): Long? = defaultPayMethod(accountDao.getAll())?.id
+    suspend fun defaultPayMethodId(): Long? = defaultPayMethod(accountDao.getAll(), savedDefaultPayMethodId())?.id
 
     /** What would be deleted if only [keepMonths] were kept. */
     suspend fun deletionPreview(keepMonths: Int, today: LocalDate = LocalDate.now()): DeletionPreview {
@@ -146,6 +164,7 @@ class BookRepository(db: AppDatabase) {
 
     private companion object {
         const val KEY_KEEP_MONTHS = "keep_months"
+        const val KEY_DEFAULT_PAY_METHOD = "default_pay_method"
     }
 }
 
@@ -158,10 +177,14 @@ data class DayRecord(
     val accounts: List<Account>,
 )
 
-/** The active payment option named "Cash", otherwise the first active payment option (null if none). */
-fun defaultPayMethod(accounts: List<Account>): Account? {
+/**
+ * The default payment option: [preferredId] (chosen in Settings) if it is still on, otherwise the active one
+ * named "Cash", otherwise the first active payment option (null if none).
+ */
+fun defaultPayMethod(accounts: List<Account>, preferredId: Long? = null): Account? {
     val active = accounts.filter { it.kind == AccountKind.PAYMETHOD && it.isActive }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
-    return active.firstOrNull { it.name.trim().equals("Cash", ignoreCase = true) } ?: active.firstOrNull()
+    return active.firstOrNull { it.id == preferredId }
+        ?: active.firstOrNull { it.name.trim().equals("Cash", ignoreCase = true) } ?: active.firstOrNull()
 }
 
 data class DeletionPreview(

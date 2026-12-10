@@ -27,6 +27,9 @@ interface AccountDao {
 
 @Dao
 abstract class EntryDao {
+    /** Dates (epoch days) that have a saved daily entry: calendar dots. */
+    @Query("SELECT date FROM day_entry")
+    abstract fun observeDates(): Flow<List<Long>>
 
     @Transaction
     @Query("SELECT * FROM day_entry WHERE date BETWEEN :start AND :end ORDER BY date DESC")
@@ -107,6 +110,9 @@ abstract class EntryDao {
 
 @Dao
 interface PaymentDao {
+    @Query("SELECT DISTINCT date FROM payment")
+    fun observeDates(): Flow<List<Long>>
+
     @Query("SELECT * FROM payment WHERE date BETWEEN :start AND :end ORDER BY date DESC, id DESC")
     fun observeRange(start: Long, end: Long): Flow<List<Payment>>
 
@@ -128,6 +134,9 @@ interface PaymentDao {
 
 @Dao
 abstract class ExpenseDao {
+    @Query("SELECT DISTINCT date FROM expense")
+    abstract fun observeDates(): Flow<List<Long>>
+
     @Transaction
     @Query("SELECT * FROM expense WHERE date BETWEEN :start AND :end ORDER BY date, id")
     abstract fun observeRange(start: Long, end: Long): Flow<List<ExpenseWithPays>>

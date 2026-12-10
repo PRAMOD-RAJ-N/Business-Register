@@ -39,7 +39,7 @@ class DailyEntryUiTest {
         rule.waitForText("My Business")
         rule.onNodeWithText("My Business").performClick()
         rule.waitForText("Switch business")
-        rule.onNodeWithText("Today", useUnmergedTree = true).performClick()
+        rule.openTodayFromHome()
         rule.waitForText("New entry")
         rule.waitForNode(field("Business"))
     }
@@ -128,11 +128,14 @@ class DailyEntryUiTest {
         val other = today.minusDays(1)
         rule.onNodeWithText("Change").performClick()
         rule.waitForText("OK")
+        // The calendar marks the saved day with a dot ("entry saved"); the other day has none.
+        val cellName = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.US)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription(today.format(cellName) + ", today, entry saved")).assertExists()
+        rule.onNodeWithText("Entry saved · 1 day this month").assertExists()
         if (other.month != today.month) {
-            rule.onNode(androidx.compose.ui.test.hasContentDescription("Change to previous month")).performClick()
+            rule.onNode(androidx.compose.ui.test.hasContentDescription("Previous month")).performClick()
         }
-        val day = other.format(DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US))
-        rule.onNode(hasText(day, substring = true) and hasClickAction()).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription(other.format(cellName))).performClick()
         rule.onNode(button("OK")).performClick()
 
         rule.waitForText("New entry")

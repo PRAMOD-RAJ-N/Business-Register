@@ -16,6 +16,7 @@ import com.personal.businessbook.domain.Money
 import com.personal.businessbook.domain.Retention
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -111,6 +112,10 @@ data class EntryUiState(
 class EntryViewModel(private val container: AppContainer, savedState: SavedStateHandle) : ViewModel() {
 
     private val repository = container.repository
+
+    /** Days that get a dot on the date picker. */
+    val markedDates: StateFlow<Set<java.time.LocalDate>> =
+        repository.entryDates.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptySet())
     private val _state = MutableStateFlow(EntryUiState())
     val state: StateFlow<EntryUiState> = _state.asStateFlow()
 
@@ -120,7 +125,7 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
         val date = if (Retention.isDateAllowed(requested, today, container.keepMonths.value)) requested else today
         viewModelScope.launch {
             val existing = repository.getDay(date)
-            _state.value = fromRecord(date, existing, repository.allAccounts())
+            _state.value = fromRecord(date, existing, repository.allAccounts(), repository.savedDefaultPayMethodId())
         }
     }
 
@@ -178,11 +183,11 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
             val existing = repository.getDay(date)
             when {
                 existing != null ->
-                    _state.value = fromRecord(date, existing, repository.allAccounts())
+                    _state.value = fromRecord(date, existing, repository.allAccounts(), repository.savedDefaultPayMethodId())
                         .copy(message = "Opened the saved entry for ${date.format(MESSAGE_DATE)}")
                 // Moving away from a SAVED day: never carry its numbers (or its record) to another date.
                 _state.value.isExisting ->
-                    _state.value = fromRecord(date, null, repository.allAccounts())
+                    _state.value = fromRecord(date, null, repository.allAccounts(), repository.savedDefaultPayMethodId())
                         .copy(message = "No entry for ${date.format(MESSAGE_DATE)} — starting a new one")
                 // A new, unsaved entry: keep what was typed and just correct its date.
                 else -> _state.update { it.copy(date = date) }
@@ -217,7 +222,7 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
         }
     }
 
-    private fun fromRecord(date: LocalDate, record: DayWithAmounts?, accounts: List<Account>): EntryUiState {
+    private fun fromRecord(date: LocalDate, record: DayWithAmounts?, accounts: List<Account>, defaultId: Long?): EntryUiState {
         val saved = record?.amounts?.associate { it.accountId to it.amount }.orEmpty()
         // Show active accounts, plus turned-off ones that hold a value in this record.
         fun visible(kind: AccountKind) = accounts.filter { it.kind == kind && (it.isActive || (saved[it.id] ?: 0L) != 0L) }
@@ -236,7 +241,7 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
             payMethods = accounts.filter { a ->
                 a.kind == AccountKind.PAYMETHOD && (a.isActive || record?.expenseItems.orEmpty().any { it.methodId == a.id })
             },
-            defaultMethodId = defaultPayMethod(accounts)?.id,
+            defaultMethodId = defaultPayMethod(accounts, defaultId)?.id,
             upiAccounts = visible(AccountKind.UPI),
             otherAccounts = visible(AccountKind.OTHER),
         )
