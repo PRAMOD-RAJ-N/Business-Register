@@ -27,8 +27,8 @@ android {
         applicationId = "com.personal.licencemaker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         resValue("string", "app_name", "Licence Maker")
         resValue("string", "licence_private_key_enc", privateKeyEncrypted)
     }

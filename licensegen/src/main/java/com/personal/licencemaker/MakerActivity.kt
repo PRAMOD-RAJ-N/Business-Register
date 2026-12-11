@@ -31,6 +31,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePicker
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -216,10 +223,16 @@ private fun PassphraseScreen(vault: KeyVault, onReady: (PrivateKey) -> Unit) {
     }
 }
 
+/** Quick choices, plus any number of months ([CUSTOM]) or an exact end date ([DATE]). */
 private enum class Validity(val label: String, val months: Long?) {
-    LIFETIME("Lifetime", null), M1("1 month", 1), M3("3 months", 3), M6("6 months", 6), Y1("1 year", 12),
+    LIFETIME("Lifetime", null), M1("1 month", 1), M3("3 months", 3), M6("6 months", 6), Y1("1 year", 12), Y2("2 years", 24),
+    CUSTOM("Custom months", null), DATE("Till a date", null),
 }
 
+/** Upper bound only so the date stays valid (100 years). */
+private const val MAX_CUSTOM_MONTHS = 1200
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MakerScreen(key: PrivateKey, issued: IssuedCodes, onForget: () -> Unit) {
     val context = LocalContext.current
@@ -227,6 +240,19 @@ private fun MakerScreen(key: PrivateKey, issued: IssuedCodes, onForget: () -> Un
     var customer by remember { mutableStateOf("") }
     var deviceInput by remember { mutableStateOf("") }
     var validity by remember { mutableStateOf(Validity.LIFETIME) }
+    var customMonths by remember { mutableStateOf("18") }
+    var tillDate by remember { mutableStateOf(LocalDate.now().plusYears(1)) }
+    var pickDate by remember { mutableStateOf(false) }
+    val today = LocalDate.now()
+    val customCount = customMonths.toIntOrNull()?.takeIf { it in 1..MAX_CUSTOM_MONTHS }
+    /** Last valid day for the current choice; null = lifetime. Unset when the choice is incomplete. */
+    val lastDay: LocalDate? = when (validity) {
+        Validity.LIFETIME -> null
+        Validity.CUSTOM -> customCount?.let { today.plusMonths(it.toLong()) }
+        Validity.DATE -> tillDate
+        else -> today.plusMonths(validity.months!!)
+    }
+    val choiceReady = validity == Validity.LIFETIME || (lastDay != null && !lastDay.isBefore(today))
     var made by remember { mutableStateOf<IssuedCode?>(null) }
     var history by remember { mutableStateOf(issued.all()) }
     var confirmForget by remember { mutableStateOf(false) }
@@ -290,13 +316,66 @@ private fun MakerScreen(key: PrivateKey, issued: IssuedCodes, onForget: () -> Un
                 Text(v.label, Modifier.padding(start = 8.dp))
             }
         }
+        when (validity) {
+            Validity.CUSTOM -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 40.dp)) {
+                OutlinedButton(
+                    onClick = { customMonths = ((customCount ?: 2) - 1).coerceAtLeast(1).toString(); made = null },
+                    enabled = (customCount ?: 2) > 1,
+                ) { Text("−") }
+                OutlinedTextField(
+                    value = customMonths,
+                    onValueChange = { v -> customMonths = v.filter(Char::isDigit).take(4); made = null },
+                    singleLine = true,
+                    suffix = { Text("months") },
+                    isError = customCount == null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.padding(horizontal = 8.dp).width(150.dp),
+                )
+                OutlinedButton(
+                    onClick = { customMonths = ((customCount ?: 0) + 1).coerceAtMost(MAX_CUSTOM_MONTHS).toString(); made = null },
+                    enabled = (customCount ?: 0) < MAX_CUSTOM_MONTHS,
+                ) { Text("+") }
+            }
+            Validity.DATE -> OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.padding(start = 40.dp)) {
+                Text("End date: ${tillDate.format(DateTimeFormatter.ofPattern("d MMM yyyy"))} · Change")
+            }
+            else -> {}
+        }
+        if (validity != Validity.LIFETIME) {
+            Text(
+                lastDay?.let { "Valid till ${it.format(DateTimeFormatter.ofPattern("d MMM yyyy"))} (last day included)" }
+                    ?: "Enter a number of months",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (pickDate) {
+            val utcStartToday = today.toEpochDay() * DAY_MS
+            val state = rememberDatePickerState(
+                initialSelectedDateMillis = tillDate.toEpochDay() * DAY_MS,
+                selectableDates = object : SelectableDates {
+                    override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= utcStartToday
+                    override fun isSelectableYear(year: Int) = year in today.year..today.year + 100
+                },
+            )
+            DatePickerDialog(
+                onDismissRequest = { pickDate = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        state.selectedDateMillis?.let { tillDate = LocalDate.ofEpochDay(Math.floorDiv(it, DAY_MS)); made = null }
+                        pickDate = false
+                    }) { Text("OK") }
+                },
+                dismissButton = { TextButton(onClick = { pickDate = false }) { Text("Cancel") } },
+            ) { DatePicker(state = state) }
+        }
 
         Button(
-            enabled = deviceId != null,
+            enabled = deviceId != null && choiceReady,
             onClick = {
                 val id = deviceId ?: return@Button
-                val lastDay = validity.months?.let { LocalDate.now().plusMonths(it).toEpochDay() }
-                val item = IssuedCode(System.currentTimeMillis(), customer.trim(), id, lastDay, License.createCode(id, lastDay, key))
+                val day = lastDay?.toEpochDay()
+                val item = IssuedCode(System.currentTimeMillis(), customer.trim(), id, day, License.createCode(id, day, key))
                 history = issued.add(item)
                 made = item
             },
@@ -348,6 +427,8 @@ private fun MakerScreen(key: PrivateKey, issued: IssuedCodes, onForget: () -> Un
         }
     }
 }
+
+private const val DAY_MS = 24L * 60 * 60 * 1000
 
 private fun validText(lastDay: Long?): String =
     lastDay?.let { "till " + LocalDate.ofEpochDay(it).format(DateTimeFormatter.ofPattern("d MMM yyyy")) } ?: "Lifetime"

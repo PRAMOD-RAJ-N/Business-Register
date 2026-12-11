@@ -56,6 +56,15 @@ class LicenseTest {
     }
 
     @Test
+    fun anyEndDate_upToHundredYears_roundTrips() {
+        listOf(today, today + 1, today + 547, today + 36_525).forEach { last ->
+            val code = License.createCode(phoneA, last, keys.private)
+            assertEquals(LicenseCheck.Valid(last), License.check(code, phoneA, keys.public, today))
+            assertEquals(LicenseCheck.Expired(last), License.check(code, phoneA, keys.public, last + 1))
+        }
+    }
+
+    @Test
     fun codeFromAnotherKey_orTampered_isInvalid() {
         val other = License.createCode(phoneA, null, newPair().private)
         assertEquals(LicenseCheck.Invalid, License.check(other, phoneA, keys.public, today))
