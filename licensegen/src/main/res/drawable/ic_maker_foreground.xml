@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A key, inside the 66dp safe zone of the 108dp adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M28,54 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z M35,54 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M53,50.5 L81,50.5 L81,57.5 L53,57.5 Z M73,57 L80,57 L80,66 L73,66 Z M63,57 L69,57 L69,63 L63,63 Z" />
+</vector>

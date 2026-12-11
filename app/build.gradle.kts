@@ -13,6 +13,13 @@ val keystoreProps = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+// Licence public key (checks activation codes). Created once by: gradlew :licensecore:createLicenseKeys
+val licensePublicKey: String = Properties().run {
+    val file = rootProject.file("keystore/license-key.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+    getProperty("publicKey").orEmpty()
+}
+
 android {
     namespace = "com.personal.businessbook"
     compileSdk = 35
@@ -21,8 +28,9 @@ android {
         applicationId = "com.personal.businessbook"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.18"
+        versionCode = 20
+        versionName = "1.19"
+        resValue("string", "licence_public_key", licensePublicKey)
     }
 
     signingConfigs {
@@ -77,7 +85,16 @@ android {
     }
 }
 
+tasks.named("preBuild") {
+    doFirst {
+        if (licensePublicKey.isBlank()) {
+            throw GradleException("keystore/license-key.properties is missing. Restore it from your backup (or, first time only, run: gradlew :licensecore:createLicenseKeys).")
+        }
+    }
+}
+
 dependencies {
+    implementation(project(":licensecore"))
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")

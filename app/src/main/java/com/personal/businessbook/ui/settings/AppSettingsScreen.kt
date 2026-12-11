@@ -42,6 +42,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.businessbook.AppContainer
 import com.personal.businessbook.R
+import com.personal.businessbook.BusinessBookApp
+import com.personal.businessbook.ui.licenceSummary
+import com.personal.license.License
 import com.personal.businessbook.ui.components.AboutDeveloper
 import androidx.compose.ui.res.stringResource
 import com.personal.businessbook.data.PasswordCheck
@@ -172,6 +175,19 @@ fun AppSettingsScreen(onBack: () -> Unit, vm: AppSettingsViewModel = viewModel(f
                             "Only the current and previous month are kept; older entries are deleted automatically. " +
                             "Use Back up below to keep a copy of all businesses.",
                         style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+
+            item { SectionTitle("Licence") }
+            item {
+                AppSettingsCard {
+                    val license = (LocalContext.current.applicationContext as BusinessBookApp).container.license
+                    Text(licenceSummary(license.status), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Device ID ${License.formatDeviceId(license.deviceId)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

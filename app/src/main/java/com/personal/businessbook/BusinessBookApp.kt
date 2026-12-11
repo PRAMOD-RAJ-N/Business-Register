@@ -11,6 +11,7 @@ import com.personal.businessbook.data.AppDatabase
 import com.personal.businessbook.data.BookRepository
 import com.personal.businessbook.data.Business
 import com.personal.businessbook.data.BusinessRegistry
+import com.personal.businessbook.data.LicenseStore
 import com.personal.businessbook.data.SecurityStore
 import com.personal.businessbook.data.SettingsStore
 import com.personal.businessbook.data.backup.BackupManager
@@ -29,7 +30,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.time.YearMonth
 
-class BusinessBookApp : Application() {
+open class BusinessBookApp : Application() {
     lateinit var container: AppContainer
         private set
 
@@ -84,6 +85,7 @@ private fun newDbExecutor(): ThreadPoolExecutor {
 class AppContainer(private val context: Context) {
     val settings = SettingsStore(context)
     val security = SecurityStore(context)
+    val license = LicenseStore(context)
     val registry = BusinessRegistry(context)
     val backup = BackupManager(context, registry)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

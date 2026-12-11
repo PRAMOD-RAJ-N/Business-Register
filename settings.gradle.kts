@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "BusinessBook"
 include(":app")
+include(":licensecore")
+include(":licensegen")

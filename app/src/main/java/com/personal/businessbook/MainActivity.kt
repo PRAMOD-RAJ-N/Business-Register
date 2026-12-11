@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.personal.businessbook.ui.ActivationScreen
 import com.personal.businessbook.ui.LockScreen
 import com.personal.businessbook.ui.PasswordLockScreen
 import com.personal.businessbook.ui.theme.BusinessBookTheme
@@ -60,8 +61,9 @@ class MainActivity : FragmentActivity() {
                 onDispose { }
             }
             BusinessBookTheme(darkTheme = dark) {
-                // 1) phone fingerprint/PIN (if on), 2) business password (if on), then the app.
+                // 0) activation code, 1) phone fingerprint/PIN (if on), 2) business password (if on), then the app.
                 when {
+                    !container.license.status.isValid -> ActivationScreen(container.license)
                     lockEnabled && !container.unlocked -> LockScreen(onUnlock = ::authenticate)
                     passwordEnabled && !container.passwordUnlocked ->
                         PasswordLockScreen(container.security, onUnlocked = { container.passwordUnlocked = true })
@@ -101,6 +103,7 @@ class MainActivity : FragmentActivity() {
             container.closeBusiness() // back to the business list after the locks
         }
         stoppedAt = 0L
+        container.license.refresh() // a timed licence may have ended while the app was in the background
         container.ensureValidMonth()
     }
 
