@@ -67,13 +67,17 @@ class BookRepository(db: AppDatabase) {
 
     /** Removes everything older than the previous calendar month. */
     suspend fun purgeOld(today: LocalDate = LocalDate.now(), keepMonths: Int = Retention.DEFAULT_MONTHS): Int {
+        if (Retention.isKeepAll(keepMonths)) return 0
         val cutoff = Retention.cutoffDate(today, keepMonths).toEpochDay()
         paymentDao.deleteBefore(cutoff)
         expenseDao.deleteBefore(cutoff)
         return entryDao.deleteBefore(cutoff)
     }
 
-    /** How many months this business keeps (default 2). */
+    /** Date of the oldest stored entry, payment or expense (null = nothing stored). */
+    val oldestDate: Flow<LocalDate?> = retentionDao.observeOldestDate().map { it?.let(LocalDate::ofEpochDay) }
+
+    /** How many months this business keeps (default 2; [Retention.KEEP_ALL] = never delete). */
     suspend fun keepMonths(): Int =
         Retention.clamp(settingDao.get(KEY_KEEP_MONTHS)?.toIntOrNull() ?: Retention.DEFAULT_MONTHS)
 

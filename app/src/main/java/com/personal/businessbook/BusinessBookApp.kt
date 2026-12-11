@@ -17,6 +17,7 @@ import com.personal.businessbook.data.SettingsStore
 import com.personal.businessbook.data.backup.BackupManager
 import com.personal.businessbook.domain.Retention
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
@@ -104,8 +105,16 @@ class AppContainer(private val context: Context) {
     /** Months kept by the open business (Settings → Keep data for). */
     val keepMonths = MutableStateFlow(Retention.DEFAULT_MONTHS)
 
-    /** Selected month together with the keep setting, so month lists update when either changes. */
-    val monthAndKeep: Flow<Pair<YearMonth, Int>> = combine(selectedMonth, keepMonths) { m, k -> m to k }
+    /** Oldest stored record of the open business; with Keep all, month lists go back to it. */
+    val oldestDate = MutableStateFlow<LocalDate?>(null)
+    private var oldestJob: Job? = null
+
+    /** Selected month together with the keep setting, so month lists update when either (or the oldest record) changes. */
+    val monthAndKeep: Flow<Pair<YearMonth, Int>> = combine(selectedMonth, keepMonths, oldestDate) { m, k, _ -> m to k }
+
+    /** Months to choose from in the month lists, newest first. */
+    fun availableMonths(keep: Int = keepMonths.value, today: LocalDate = LocalDate.now()): List<YearMonth> =
+        Retention.availableMonths(today, keep, oldestDate.value)
 
     /** Phone lock passed for this app process; survives screen rotation. */
     var unlocked by mutableStateOf(false)
@@ -118,7 +127,11 @@ class AppContainer(private val context: Context) {
         val opened = BusinessSession(business, context)
         selectedMonth.value = YearMonth.now()
         keepMonths.value = Retention.DEFAULT_MONTHS
+        oldestDate.value = null
         session = opened
+        oldestJob = scope.launch {
+            runCatching { opened.repository.oldestDate.collect { if (session === opened) oldestDate.value = it } }
+        }
         scope.launch {
             runCatching {
                 val keep = opened.repository.keepMonths()
@@ -133,6 +146,8 @@ class AppContainer(private val context: Context) {
 
     /** Back to the business list. Closes the database. */
     fun closeBusiness() {
+        oldestJob?.cancel()
+        oldestJob = null
         session?.close()
         session = null
     }
@@ -166,7 +181,7 @@ class AppContainer(private val context: Context) {
 
     /** Called on app start: if the month list rolled over, jump back to the current month. */
     fun ensureValidMonth(today: LocalDate = LocalDate.now()) {
-        if (selectedMonth.value !in Retention.availableMonths(today, keepMonths.value)) {
+        if (selectedMonth.value !in availableMonths(today = today)) {
             selectedMonth.value = YearMonth.from(today)
         }
     }

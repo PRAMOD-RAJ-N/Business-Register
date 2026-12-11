@@ -214,4 +214,8 @@ interface RetentionDao {
 
     @Query("SELECT MIN(d) FROM (SELECT MIN(date) AS d FROM day_entry UNION ALL SELECT MIN(date) FROM payment UNION ALL SELECT MIN(date) FROM expense)")
     suspend fun oldestDate(): Long?
+
+    /** Same as [oldestDate], updated whenever entries, payments or expenses change. */
+    @Query("SELECT MIN(d) FROM (SELECT MIN(date) AS d FROM day_entry UNION ALL SELECT MIN(date) FROM payment UNION ALL SELECT MIN(date) FROM expense)")
+    fun observeOldestDate(): Flow<Long?>
 }

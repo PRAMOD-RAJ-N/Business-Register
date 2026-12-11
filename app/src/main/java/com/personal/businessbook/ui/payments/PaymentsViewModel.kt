@@ -65,7 +65,7 @@ class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<PaymentsUiState> = container.monthAndKeep
         .flatMapLatest { (month, keep) ->
             combine(repository.observeMonth(month), repository.observePayments(month), repository.accounts) { entries, payments, accounts ->
-                val monthState = buildMonthState(month, entries, accounts, keep)
+                val monthState = buildMonthState(month, entries, accounts, container.availableMonths(keep))
                 val names = accounts.associate { it.id to it.name }
                 val paidIds = payments.mapNotNull { it.accountId }.toSet()
                 val upiIds = accounts
@@ -81,7 +81,7 @@ class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
                 PaymentsUiState(
                     loading = false,
                     month = month,
-                    available = Retention.availableMonths(LocalDate.now(), keep),
+                    available = container.availableMonths(keep),
                     sources = rows.map { SourceBalance(it.accountId, nameOf(it.accountId), it.collected, it.paid) },
                     total = PaymentCalculator.total(rows),
                     payments = payments.map {
@@ -99,7 +99,7 @@ class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
             PaymentsUiState(
                 loading = true,
                 month = container.selectedMonth.value,
-                available = Retention.availableMonths(LocalDate.now(), container.keepMonths.value),
+                available = container.availableMonths(),
                 sources = emptyList(),
                 total = PaymentTotals(0, 0),
                 payments = emptyList(),

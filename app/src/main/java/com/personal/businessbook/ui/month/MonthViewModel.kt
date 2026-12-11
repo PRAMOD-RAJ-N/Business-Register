@@ -51,14 +51,14 @@ class MonthViewModel(private val container: AppContainer) : ViewModel() {
 
     val state: StateFlow<MonthUiState> = container.monthAndKeep
         .flatMapLatest { (month, keep) -> repository.observeMonth(month).map { Triple(month, keep, it) } }
-        .combine(repository.accounts) { (month, keep, entries), accounts -> buildMonthState(month, entries, accounts, keep) }
+        .combine(repository.accounts) { (month, keep, entries), accounts -> buildMonthState(month, entries, accounts, container.availableMonths(keep)) }
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             MonthUiState(
                 loading = true,
                 month = container.selectedMonth.value,
-                available = Retention.availableMonths(LocalDate.now(), container.keepMonths.value),
+                available = container.availableMonths(),
                 upiColumns = emptyList(),
                 otherColumns = emptyList(),
                 days = emptyList(),
@@ -81,7 +81,7 @@ fun buildMonthState(
     month: YearMonth,
     entries: List<DayWithAmounts>,
     accounts: List<Account>,
-    keepMonths: Int = Retention.DEFAULT_MONTHS,
+    available: List<YearMonth> = Retention.availableMonths(LocalDate.now()),
 ): MonthUiState {
     val kindOf = accounts.associate { it.id to it.kind }
     val days = entries.map { e ->
@@ -95,7 +95,7 @@ fun buildMonthState(
     return MonthUiState(
         loading = false,
         month = month,
-        available = Retention.availableMonths(LocalDate.now(), keepMonths),
+        available = available,
         upiColumns = columns(AccountKind.UPI),
         otherColumns = columns(AccountKind.OTHER),
         days = days,

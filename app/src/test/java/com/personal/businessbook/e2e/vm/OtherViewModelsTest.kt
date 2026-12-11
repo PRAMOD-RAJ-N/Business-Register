@@ -15,6 +15,7 @@ import com.personal.businessbook.ui.payments.CASH_NAME
 import com.personal.businessbook.ui.payments.PaymentEditViewModel
 import com.personal.businessbook.ui.payments.PaymentsViewModel
 import com.personal.businessbook.ui.settings.SettingsViewModel
+import com.personal.businessbook.e2e.data.DataTestSupport
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -311,22 +312,33 @@ class OtherViewModelsTest : VmTestBase() {
     fun settingsKeepMonthsPreviewAndApply() {
         val v = vm(SettingsViewModel::class) { SettingsViewModel(c) }
         assertEquals(2, v.keepMonths.value)
-        day(d8, 100, 0, 100, emptyMap())
-        runBlocking { c.repository.savePayment(0, d8, 10, null, "") }
+        val old = YearMonth.now().minusMonths(2).atDay(8)
+        day(old, 100, 0, 100, emptyMap())
+        runBlocking { c.repository.savePayment(0, old, 10, null, "") }
         day(LocalDate.now(), 100, 0, 100, emptyMap())
-        val p = runBlocking { v.deletionPreview(1) }
-        assertEquals(1, p.entries); assertEquals(1, p.payments); assertEquals(0, p.expenses)
-        assertEquals(d8, p.oldest)
-        assertEquals(YearMonth.now().atDay(1).minusDays(1), p.lastDeletedDay)
-        assertEquals(0, runBlocking { v.deletionPreview(2) }.total)
 
-        c.selectedMonth.value = prevMonth
-        runBlocking { v.applyKeepMonths(1) }
-        assertEquals(1, v.keepMonths.value)
-        assertNull(runBlocking { c.repository.getDay(d8) })
+        // Keep all: nothing would be deleted, and the month list reaches the old month.
+        assertEquals(0, runBlocking { v.deletionPreview(Retention.KEEP_ALL) }.total)
+        runBlocking { v.applyKeepMonths(Retention.KEEP_ALL) }
+        assertEquals(Retention.KEEP_ALL, v.keepMonths.value)
+        assertNotNull(runBlocking { c.repository.getDay(old) })
+        DataTestSupport.waitUntil { c.availableMonths().last() == YearMonth.from(old) }
+        assertEquals(3, c.availableMonths().size)
+
+        // Back to the minimum 2 months: the old month is previewed, then deleted.
+        val p = runBlocking { v.deletionPreview(2) }
+        assertEquals(1, p.entries); assertEquals(1, p.payments); assertEquals(0, p.expenses)
+        assertEquals(old, p.oldest)
+        assertEquals(YearMonth.now().minusMonths(1).atDay(1).minusDays(1), p.lastDeletedDay)
+        assertEquals(p, runBlocking { v.deletionPreview(1) }) // below the minimum = 2
+
+        c.selectedMonth.value = YearMonth.from(old)
+        runBlocking { v.applyKeepMonths(2) }
+        assertEquals(2, v.keepMonths.value)
+        assertNull(runBlocking { c.repository.getDay(old) })
         assertNotNull(runBlocking { c.repository.getDay(LocalDate.now()) })
         assertEquals(YearMonth.now(), c.selectedMonth.value)
-        assertEquals(1, runBlocking { c.repository.keepMonths() })
+        assertEquals(2, runBlocking { c.repository.keepMonths() })
     }
 
     // ---------- Businesses ----------

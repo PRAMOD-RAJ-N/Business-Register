@@ -8,6 +8,7 @@ import com.personal.businessbook.data.PayType
 import com.personal.businessbook.data.pays
 import com.personal.businessbook.domain.Retention
 import com.personal.businessbook.e2e.data.DataTestSupport.accountNamed
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,21 +55,36 @@ class RetentionScenarioTest {
     }
 
     @Test
-    fun keepMonthsDefaultsToTwoAndIsClamped() = runBlocking {
+    fun keepMonthsDefaultsToTwo_atLeastTwo_noUpperLimit_orKeepAll() = runBlocking {
         assertEquals(2, repo.keepMonths())
-        repo.setKeepMonths(0)
-        assertEquals(1, repo.keepMonths())
+        repo.setKeepMonths(1)
+        assertEquals(2, repo.keepMonths())
         repo.setKeepMonths(-7)
-        assertEquals(1, repo.keepMonths())
-        repo.setKeepMonths(25)
-        assertEquals(24, repo.keepMonths())
+        assertEquals(2, repo.keepMonths())
+        repo.setKeepMonths(60)
+        assertEquals(60, repo.keepMonths())
+        repo.setKeepMonths(Retention.KEEP_ALL)
+        assertEquals(Retention.KEEP_ALL, repo.keepMonths())
         repo.setKeepMonths(12)
         assertEquals(12, repo.keepMonths())
         // Bad values written by anything else fall back safely.
         db.businessSettingDao().put(BusinessSetting("keep_months", "abc"))
         assertEquals(2, repo.keepMonths())
-        db.businessSettingDao().put(BusinessSetting("keep_months", "99"))
-        assertEquals(24, repo.keepMonths())
+        db.businessSettingDao().put(BusinessSetting("keep_months", "1")) // saved by an older version
+        assertEquals(2, repo.keepMonths())
+    }
+
+    @Test
+    fun keepAll_neverDeletes_andOldestDateFollowsData() = runBlocking {
+        val old = LocalDate.of(2024, 3, 15)
+        seed(repo, listOf(old, LocalDate.of(2026, 12, 10)))
+        assertEquals(0, repo.deletionPreview(Retention.KEEP_ALL, today).total)
+        assertEquals(0, repo.purgeOld(today, keepMonths = Retention.KEEP_ALL))
+        assertEquals(2, count("day_entry"))
+        assertEquals(old, repo.oldestDate.first())
+        // An older payment moves the oldest date back.
+        repo.savePayment(0, LocalDate.of(2023, 7, 1), 5, null, "")
+        assertEquals(LocalDate.of(2023, 7, 1), repo.oldestDate.first())
     }
 
     @Test
@@ -86,9 +102,8 @@ class RetentionScenarioTest {
         assertEquals(oldest, p2.oldest)
         assertEquals(LocalDate.of(2026, 10, 31), p2.lastDeletedDay)
 
-        val p1 = repo.deletionPreview(1, today)
-        assertEquals(3, p1.entries)
-        assertEquals(LocalDate.of(2026, 11, 30), p1.lastDeletedDay)
+        // 1 month is not allowed any more: treated as the minimum 2.
+        assertEquals(p2, repo.deletionPreview(1, today))
         assertEquals(0, repo.deletionPreview(24, today).total)
 
         // Preview changed nothing.
@@ -109,10 +124,10 @@ class RetentionScenarioTest {
 
         // Purge again: nothing more.
         assertEquals(0, repo.purgeOld(today, keepMonths = 2))
-        // Keep 1 month: November goes.
-        assertEquals(1, repo.purgeOld(today, keepMonths = 1))
-        assertEquals(1, count("payment"))
-        assertEquals(1, count("expense"))
+        // Asking for 1 month keeps the minimum 2: November stays.
+        assertEquals(0, repo.purgeOld(today, keepMonths = 1))
+        assertEquals(2, count("payment"))
+        assertEquals(2, count("expense"))
     }
 
     @Test
@@ -156,9 +171,9 @@ class RetentionScenarioTest {
         DataTestSupport.open(a.dbName).also { BookRepository(it).setKeepMonths(6); seed(BookRepository(it), dates) }.close()
         c.openBusiness(a)
         DataTestSupport.waitUntil { c.keepMonths.value == 6 }
-        c.changeKeepMonths(30) // clamped
-        assertEquals(24, c.keepMonths.value)
-        assertEquals(24, c.repository.keepMonths())
+        c.changeKeepMonths(30) // no upper limit
+        assertEquals(30, c.keepMonths.value)
+        assertEquals(30, c.repository.keepMonths())
         c.changeKeepMonths(3)
         assertEquals(3, c.keepMonths.value)
         assertNull(c.repository.getDay(dates[3]))

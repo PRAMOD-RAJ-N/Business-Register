@@ -284,40 +284,78 @@ private fun NameDialogView(
     )
 }
 
-/** "Keep data for [−] 2 months [+]" with a warning before anything is deleted. */
+/** "Keep data for [−] 2 months [+]" or "Keep all data", with a warning before anything is deleted. */
 @Composable
 private fun KeepMonthsSetting(vm: SettingsViewModel) {
     val saved by vm.keepMonths.collectAsStateWithLifecycle()
-    var months by remember(saved) { mutableStateOf(saved) }
+    // Count shown on the stepper; kept while Keep all is on so switching it off returns to it.
+    var months by remember(saved) { mutableStateOf(if (Retention.isKeepAll(saved)) Retention.DEFAULT_MONTHS else saved) }
+    var keepAll by remember(saved) { mutableStateOf(Retention.isKeepAll(saved)) }
+    val target = if (keepAll) Retention.KEEP_ALL else months
     var preview by remember { mutableStateOf<DeletionPreview?>(null) }
+    var previewTarget by remember { mutableStateOf(Retention.DEFAULT_MONTHS) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    Text(
-        "Months kept, including the current month. Older daily entries, payments and expenses are deleted automatically.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-        OutlinedButton(onClick = { months-- }, enabled = !busy && months > Retention.MIN_MONTHS) { Text("−") }
-        Text(
-            if (months == 1) "1 month" else "$months months",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        OutlinedButton(onClick = { months++ }, enabled = !busy && months < Retention.MAX_MONTHS) { Text("+") }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = keepAll, enabled = !busy, role = Role.Switch, onValueChange = { keepAll = it }),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Keep all data", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Never delete anything automatically.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = keepAll, onCheckedChange = null, enabled = !busy)
     }
-    if (months != saved) {
+
+    if (!keepAll) {
+        Text(
+            "Months kept, including the current month (at least ${Retention.MIN_MONTHS}). " +
+                "Older daily entries, payments and expenses are deleted automatically.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+            OutlinedButton(onClick = { months-- }, enabled = !busy && months > Retention.MIN_MONTHS) { Text("−") }
+            Text(
+                "$months months",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            OutlinedButton(onClick = { months++ }, enabled = !busy) { Text("+") }
+        }
+    }
+    if (target != saved) {
         Row(Modifier.padding(top = 4.dp)) {
-            TextButton(onClick = { months = saved }, enabled = !busy) { Text("Cancel") }
+            TextButton(
+                onClick = {
+                    keepAll = Retention.isKeepAll(saved)
+                    months = if (Retention.isKeepAll(saved)) Retention.DEFAULT_MONTHS else saved
+                },
+                enabled = !busy,
+            ) { Text("Cancel") }
             Button(
                 enabled = !busy,
                 onClick = {
+                    val chosen = target
                     busy = true
                     scope.launch {
-                        val p = vm.deletionPreview(months)
-                        if (months < saved && p.total > 0) preview = p
-                        else vm.applyKeepMonths(months)
+                        // Warn before anything is deleted: fewer months than before, or leaving Keep all.
+                        val p = vm.deletionPreview(chosen)
+                        val shrinking = !Retention.isKeepAll(chosen) && (Retention.isKeepAll(saved) || chosen < saved)
+                        if (shrinking && p.total > 0) {
+                            previewTarget = chosen
+                            preview = p
+                        } else {
+                            vm.applyKeepMonths(chosen)
+                        }
                         busy = false
                     }
                 },
@@ -333,7 +371,7 @@ private fun KeepMonthsSetting(vm: SettingsViewModel) {
             text = {
                 Column {
                     Text(
-                        "Keeping only $months ${if (months == 1) "month" else "months"} will permanently delete " +
+                        "Keeping only $previewTarget months will permanently delete " +
                             "${p.entries} daily entries, ${p.payments} payments and ${p.expenses} expenses" +
                             (p.oldest?.let { " from ${it.format(fmt)}" } ?: "") + " to ${p.lastDeletedDay.format(fmt)}.",
                     )
@@ -347,7 +385,7 @@ private fun KeepMonthsSetting(vm: SettingsViewModel) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val target = months
+                    val target = previewTarget
                     preview = null
                     busy = true
                     scope.launch { vm.applyKeepMonths(target); busy = false }

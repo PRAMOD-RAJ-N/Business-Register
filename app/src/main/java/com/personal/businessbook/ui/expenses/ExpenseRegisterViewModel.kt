@@ -97,7 +97,7 @@ class ExpenseRegisterViewModel(private val container: AppContainer) : ViewModel(
                 ExpenseRegisterUiState(
                     loading = false,
                     month = month,
-                    available = Retention.availableMonths(LocalDate.now(), keep),
+                    available = container.availableMonths(keep),
                     sections = sections,
                     other = ExpenseSection(null, OTHER_EXPENSES_TITLE, true, totals.otherTotal, items.filter { it.headId == null }),
                     monthTotal = totals.monthTotal,
@@ -110,7 +110,7 @@ class ExpenseRegisterViewModel(private val container: AppContainer) : ViewModel(
             ExpenseRegisterUiState(
                 loading = true,
                 month = container.selectedMonth.value,
-                available = Retention.availableMonths(LocalDate.now(), container.keepMonths.value),
+                available = container.availableMonths(),
                 sections = emptyList(),
                 other = ExpenseSection(null, OTHER_EXPENSES_TITLE, true, 0L, emptyList()),
                 monthTotal = 0L,

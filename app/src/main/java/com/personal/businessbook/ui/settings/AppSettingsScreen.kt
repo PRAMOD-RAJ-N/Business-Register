@@ -172,7 +172,8 @@ fun AppSettingsScreen(onBack: () -> Unit, vm: AppSettingsViewModel = viewModel(f
                 AppSettingsCard {
                     Text(
                         "All data is stored only on this phone. The app has no internet access and no cloud backup.\n\n" +
-                            "Only the current and previous month are kept; older entries are deleted automatically. " +
+                            "By default each business keeps the current and previous month; older entries are deleted automatically. " +
+                            "Change this per business in Settings → Keep data for (or choose Keep all data). " +
                             "Use Back up below to keep a copy of all businesses.",
                         style = MaterialTheme.typography.bodySmall,
                     )
