@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.personal.businessbook.AppContainer
 import com.personal.businessbook.data.AccountKind
+import com.personal.businessbook.data.isCashPayMethod
 import com.personal.businessbook.domain.PaymentCalculator
 import com.personal.businessbook.domain.PaymentInput
 import com.personal.businessbook.domain.PaymentTotals
@@ -29,6 +30,8 @@ data class SourceBalance(
     val fromOther: Long = 0,
     /** [fromOther] by type, in settings order: "Party amount" 10000, "Scale coin" 2000… */
     val otherByType: List<Pair<String, Long>> = emptyList(),
+    /** Part of [paid] from the Expense tab (expenses paid from this source). */
+    val paidExpenses: Long = 0,
 ) {
     val remaining: Long get() = collected - paid
 
@@ -61,6 +64,8 @@ data class PaymentsUiState(
     val total: PaymentTotals,
     /** All other payments of the month by type (for the TOTAL card). */
     val otherByType: List<Pair<String, Long>> = emptyList(),
+    /** Expense tab amounts taken from the sources this month (included in their and the TOTAL Paid). */
+    val paidExpenses: Long = 0,
     /** Latest first. */
     val payments: List<PaymentRow>,
 )
@@ -73,7 +78,12 @@ class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
 
     val state: StateFlow<PaymentsUiState> = container.monthAndKeep
         .flatMapLatest { (month, keep) ->
-            combine(repository.observeMonth(month), repository.observePayments(month), repository.accounts) { entries, payments, accounts ->
+            combine(
+                repository.observeMonth(month),
+                repository.observePayments(month),
+                repository.accounts,
+                repository.observeExpenses(month),
+            ) { entries, payments, accounts, expenses ->
                 val monthState = buildMonthState(month, entries, accounts, container.availableMonths(keep))
                 val names = accounts.associate { it.id to it.name }
                 val paidIds = payments.mapNotNull { it.accountId }.toSet()
@@ -95,6 +105,18 @@ class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
                 val otherOrder = accounts.filter { it.kind == AccountKind.OTHER }.sortedBy { it.sortOrder }.map { it.id }
                 fun typed(byType: Map<Long, Long>) =
                     otherOrder.mapNotNull { id -> byType[id]?.takeIf { it != 0L }?.let { (names[id] ?: "Other") to it } }
+                // Expense tab: the "Cash" option comes out of Cash; a UPI part comes out of the account it was paid from.
+                val cashMethodIds = accounts.filter(::isCashPayMethod).map { it.id }.toSet()
+                val expensesPaid: Map<Long?, Long> = expenses.flatMap { it.pays }
+                    .mapNotNull { p ->
+                        when {
+                            p.sourceId != null -> p.sourceId to p.amount
+                            p.methodId in cashMethodIds -> null to p.amount
+                            else -> null
+                        }
+                    }
+                    .groupBy({ it.first }, { it.second })
+                    .mapValues { it.value.sum() }
                 val upiIds = accounts
                     .filter { it.kind == AccountKind.UPI && (it.isActive || it.id in paidIds || (monthState.totals.upiByAccount[it.id] ?: 0L) != 0L) }
                     .map { it.id }
@@ -104,6 +126,7 @@ class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
                     cashCollected = monthState.totals.cash,
                     payments = payments.map { PaymentInput(it.accountId, it.amount) },
                     otherCollected = otherCollected,
+                    expensesPaid = expensesPaid,
                 )
                 fun nameOf(id: Long?) = if (id == null) CASH_NAME else names[id] ?: "Account $id"
                 PaymentsUiState(
@@ -114,9 +137,11 @@ class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
                         SourceBalance(
                             it.accountId, nameOf(it.accountId), it.collected, it.paid, it.fromOther,
                             otherByType = typed(otherBySourceAndType[it.accountId].orEmpty()),
+                            paidExpenses = it.paidExpenses,
                         )
                     },
                     total = PaymentCalculator.total(rows),
+                    paidExpenses = expensesPaid.values.sum(),
                     otherByType = typed(
                         otherBySourceAndType.values.flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() },
                     ),

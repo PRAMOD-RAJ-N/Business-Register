@@ -4,7 +4,8 @@ package com.personal.businessbook.domain
  * Payments tab rules (separate from the daily match):
  *   per source (each UPI account, and Cash):  Remaining = Collected this month - Paid this month
  *   Collected = the source's daily amounts + other payments (Party amount, Scale coin…) that came through it.
- *   Paid comes from the payments list. Negative remaining is allowed.
+ *   Paid = the payments list + Expense tab amounts paid from that source (Cash, or UPI from that account).
+ *   Negative remaining is allowed.
  */
 data class PaymentInput(
     /** null = Cash. */
@@ -20,6 +21,8 @@ data class SourceTotals(
     val paid: Long,
     /** Part of [collected] from other payment types that came through this source. */
     val fromOther: Long = 0,
+    /** Part of [paid] from the Expense tab (expenses paid from this source). */
+    val paidExpenses: Long = 0,
 ) {
     val remaining: Long get() = collected - paid
 }
@@ -41,15 +44,19 @@ object PaymentCalculator {
         cashCollected: Long,
         payments: List<PaymentInput>,
         otherCollected: Map<Long?, Long> = emptyMap(),
+        /** Expense tab amounts paid this month per source (null = Cash); added to that source's Paid. */
+        expensesPaid: Map<Long?, Long> = emptyMap(),
     ): List<SourceTotals> {
         val paid = payments.groupBy { it.accountId }.mapValues { (_, list) -> list.sumOf { it.amount } }
-        val extraIds = (paid.keys + otherCollected.keys).filterNotNull().distinct().filter { it !in upiAccountIds }
+        val extraIds = (paid.keys + otherCollected.keys + expensesPaid.keys).filterNotNull().distinct().filter { it !in upiAccountIds }
         val upiRows = (upiAccountIds + extraIds).map { id ->
             val other = otherCollected[id] ?: 0L
-            SourceTotals(id, (upiCollected[id] ?: 0L) + other, paid[id] ?: 0L, other)
+            val exp = expensesPaid[id] ?: 0L
+            SourceTotals(id, (upiCollected[id] ?: 0L) + other, (paid[id] ?: 0L) + exp, other, exp)
         }
         val cashOther = otherCollected[null] ?: 0L
-        return upiRows + SourceTotals(null, cashCollected + cashOther, paid[null] ?: 0L, cashOther)
+        val cashExp = expensesPaid[null] ?: 0L
+        return upiRows + SourceTotals(null, cashCollected + cashOther, (paid[null] ?: 0L) + cashExp, cashOther, cashExp)
     }
 
     fun total(rows: List<SourceTotals>): PaymentTotals =

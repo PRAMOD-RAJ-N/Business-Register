@@ -97,6 +97,7 @@ fun PaymentsScreen(
                     paid = source.paid,
                     remaining = source.remaining,
                     otherByType = source.otherByType,
+                    paidExpenses = source.paidExpenses,
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -108,6 +109,7 @@ fun PaymentsScreen(
                     remaining = state.total.remaining,
                     highlight = true,
                     otherByType = state.otherByType,
+                    paidExpenses = state.paidExpenses,
                 )
             }
             item { SectionTitle("Payments") }
@@ -137,6 +139,8 @@ private fun BalanceCard(
     highlight: Boolean = false,
     /** Other payments in [collected], by type ("Party amount" 10000…). Shown under Collected as a breakdown. */
     otherByType: List<Pair<String, Long>> = emptyList(),
+    /** Part of [paid] from the Expense tab. Shown under Paid as a breakdown. */
+    paidExpenses: Long = 0,
 ) {
     val container = if (highlight) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
     Card(
@@ -154,7 +158,15 @@ private fun BalanceCard(
                     otherByType.forEach { (name, amount) -> AmountRow(name, Money.format(amount), color = muted) }
                 }
             }
-            AmountRow("Paid", if (paid > 0L) "− ${Money.format(paid)}" else Money.format(paid))
+            AmountRow("Paid", if (paid > 0L) "− ${Money.format(paid)}" else Money.format(paid), bold = paidExpenses != 0L)
+            if (paidExpenses != 0L) {
+                // Paid = payments list + expenses paid from this source in the Expense tab.
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                Column(Modifier.padding(start = 12.dp)) {
+                    AmountRow("Payments", Money.format(paid - paidExpenses), color = muted)
+                    AmountRow("Expenses", Money.format(paidExpenses), color = muted)
+                }
+            }
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             AmountRow(
                 "Remaining",

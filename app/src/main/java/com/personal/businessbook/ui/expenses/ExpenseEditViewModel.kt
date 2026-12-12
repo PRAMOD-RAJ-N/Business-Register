@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.personal.businessbook.AppContainer
 import com.personal.businessbook.data.Account
 import com.personal.businessbook.data.AccountKind
+import com.personal.businessbook.data.isUpiPayMethod
 import com.personal.businessbook.domain.AmountExpression
 import com.personal.businessbook.domain.Money
 import com.personal.businessbook.domain.Retention
@@ -38,8 +39,22 @@ data class ExpenseEditUiState(
     /** Payment option ids used. New expenses start with Cash ticked. */
     val selected: Set<Long> = emptySet(),
     val note: String = "",
+    /** Online accounts a UPI payment can come from: active ones plus any this expense already uses. */
+    val upiAccounts: List<Account> = emptyList(),
+    /** Payment option ids that need a "from which account" choice (the "UPI" option). */
+    val upiMethodIds: Set<Long> = emptySet(),
+    /** Payment option id -> online account chosen. Missing = the first account (preselected). */
+    val sources: Map<Long, Long> = emptyMap(),
     val finished: Boolean = false,
 ) {
+    /** Account a UPI payment option is paid from: the chosen one, else the first active account. */
+    fun sourceOf(methodId: Long): Account? =
+        sources[methodId]?.let { id -> upiAccounts.firstOrNull { it.id == id } } ?: upiAccounts.firstOrNull { it.isActive }
+
+    /** What is saved: for each ticked UPI option, the account it was paid from. */
+    val sourceIds: Map<Long, Long>
+        get() = split.keys.filter { it in upiMethodIds }.mapNotNull { m -> sourceOf(m)?.let { m to it.id } }.toMap()
+
     val isExisting: Boolean get() = id != 0L
     val isOneOff: Boolean get() = headId == null
 
@@ -86,6 +101,7 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
             _state.value = if (existing != null) {
                 val saved = LocalDate.ofEpochDay(existing.expense.date)
                 val split = existing.split
+                val sources = existing.sources
                 ExpenseEditUiState(
                     loading = false,
                     id = existing.expense.id,
@@ -97,6 +113,9 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
                     selected = split.keys,
                     payMethods = methods.filter { it.isActive || it.id in split.keys },
                     note = existing.expense.note.take(EXPENSE_NOTE_MAX),
+                    upiAccounts = accounts.filter { it.kind == AccountKind.UPI && (it.isActive || it.id in sources.values) },
+                    upiMethodIds = methods.filter(::isUpiPayMethod).map { it.id }.toSet(),
+                    sources = sources,
                 )
             } else {
                 val active = methods.filter { it.isActive }
@@ -104,6 +123,8 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
                     loading = false, headId = headId, headName = headName, date = container.defaultNewDate(today), payMethods = active,
                     // Nothing is ticked to start with: the user picks how this expense was paid.
                     selected = emptySet(),
+                    upiAccounts = accounts.filter { it.kind == AccountKind.UPI && it.isActive },
+                    upiMethodIds = methods.filter(::isUpiPayMethod).map { it.id }.toSet(),
                 )
             }
         }
@@ -117,6 +138,9 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
 
     fun onToggle(methodId: Long, checked: Boolean) =
         _state.update { it.copy(selected = if (checked) it.selected + methodId else it.selected - methodId) }
+
+    /** Which online account a UPI payment came from. */
+    fun onSource(methodId: Long, accountId: Long) = _state.update { it.copy(sources = it.sources + (methodId to accountId)) }
 
     fun onDateSelected(date: LocalDate) {
         if (!Retention.isDateAllowed(date, LocalDate.now(), container.keepMonths.value)) return
@@ -134,6 +158,7 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
                 name = if (s.headId == null) s.name.trim() else "",
                 split = s.split,
                 note = s.note.trim(),
+                sources = s.sourceIds,
             )
             _state.update { it.copy(finished = true) }
         }

@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import java.util.concurrent.Executor
 
 /** Schema version of each business database. Backups record it so a newer backup is never restored into an older app. */
-const val DB_VERSION = 9
+const val DB_VERSION = 10
 
 @Database(entities = [Account::class, DayEntry::class, DayAmount::class, DayOtherSource::class, ExpenseItem::class, Payment::class, Expense::class, ExpensePay::class, BusinessSetting::class], version = DB_VERSION, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
@@ -25,7 +25,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun build(context: Context, dbName: String, executor: Executor? = null): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, dbName)
                 .addCallback(SeedDefaults)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .apply { if (executor != null) setQueryExecutor(executor).setTransactionExecutor(executor) }
                 .build()
     }
@@ -203,5 +203,12 @@ private val MIGRATION_8_9 = object : Migration(8, 9) {
                 "`sourceId` INTEGER NOT NULL, `amount` INTEGER NOT NULL, PRIMARY KEY(`entryId`, `accountId`, `sourceId`), " +
                 "FOREIGN KEY(`entryId`) REFERENCES `day_entry`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         )
+    }
+}
+
+/** v10: an expense's UPI part remembers the online account it was paid from (for the Payments tab). */
+private val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `expense_pay` ADD COLUMN `sourceId` INTEGER")
     }
 }

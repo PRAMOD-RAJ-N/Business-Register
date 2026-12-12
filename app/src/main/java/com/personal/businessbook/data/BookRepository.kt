@@ -156,6 +156,8 @@ class BookRepository(db: AppDatabase) {
      */
     suspend fun saveExpense(
         id: Long, date: LocalDate, headId: Long?, name: String, split: Map<Long, Long>, note: String,
+        /** Payment option id -> online account it was paid from (the "UPI" option). */
+        sources: Map<Long, Long> = emptyMap(),
     ): Long = expenseDao.save(
         Expense(
             id = id, date = date.toEpochDay(), headId = headId,
@@ -164,6 +166,7 @@ class BookRepository(db: AppDatabase) {
             createdAt = System.currentTimeMillis(),
         ),
         split,
+        sources,
     )
 
     suspend fun deleteExpense(id: Long) = expenseDao.delete(id)
@@ -205,6 +208,14 @@ data class DayRecord(
  * The default payment option: [preferredId] (chosen in Settings) if it is still on, otherwise the active one
  * named "Cash", otherwise the first active payment option (null if none).
  */
+/** The payment option(s) that mean "paid from an online account" (named "UPI"); they get a "from which account" picker. */
+fun isUpiPayMethod(account: Account): Boolean =
+    account.kind == AccountKind.PAYMETHOD && account.name.trim().equals("UPI", ignoreCase = true)
+
+/** The payment option(s) named "Cash": expenses paid with them come out of Cash in the Payments tab. */
+fun isCashPayMethod(account: Account): Boolean =
+    account.kind == AccountKind.PAYMETHOD && account.name.trim().equals("Cash", ignoreCase = true)
+
 fun defaultPayMethod(accounts: List<Account>, preferredId: Long? = null): Account? {
     val active = accounts.filter { it.kind == AccountKind.PAYMETHOD && it.isActive }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
     return active.firstOrNull { it.id == preferredId }

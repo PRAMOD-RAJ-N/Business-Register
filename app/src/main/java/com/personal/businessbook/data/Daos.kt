@@ -192,12 +192,15 @@ abstract class ExpenseDao {
     @Query("DELETE FROM expense WHERE date < :cutoff")
     protected abstract suspend fun deleteRowsBefore(cutoff: Long): Int
 
-    /** Saves an expense and its split ([split] = payment option id -> amount; zero amounts are dropped). */
+    /**
+     * Saves an expense and its split ([split] = payment option id -> amount; zero amounts are dropped).
+     * [sources] = payment option id -> online account it was paid from.
+     */
     @Transaction
-    open suspend fun save(expense: Expense, split: Map<Long, Long>): Long {
+    open suspend fun save(expense: Expense, split: Map<Long, Long>, sources: Map<Long, Long> = emptyMap()): Long {
         val id = if (expense.id == 0L) insert(expense) else expense.id.also { update(expense) }
         clearPays(id)
-        insertPays(split.filterValues { it != 0L }.map { (method, amount) -> ExpensePay(id, method, amount) })
+        insertPays(split.filterValues { it != 0L }.map { (method, amount) -> ExpensePay(id, method, amount, sources[method]) })
         return id
     }
 

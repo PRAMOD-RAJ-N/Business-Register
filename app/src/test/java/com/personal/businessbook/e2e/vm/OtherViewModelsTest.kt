@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.personal.businessbook.data.AccountKind
 import com.personal.businessbook.data.PayType
 import com.personal.businessbook.data.payIds
+import com.personal.businessbook.data.pays
 import com.personal.businessbook.domain.Calculator
 import com.personal.businessbook.domain.DayInput
 import com.personal.businessbook.domain.Retention
@@ -167,6 +168,46 @@ class OtherViewModelsTest : VmTestBase() {
             com.personal.businessbook.ui.entry.EntryViewModel(c, saved("date" to d8.toEpochDay()))
         }
         assertEquals(mapOf(other[0].id to upi[1].id), again.state.await { !it.loading }.sources)
+    }
+
+    @Test
+    fun expenseTab_cashAndUpiParts_areTakenFromTheirSourceInPaymentsTab() {
+        val upi = accounts(AccountKind.UPI)
+        val ids = runBlocking { c.repository.payIds() }
+        runBlocking {
+            c.repository.saveDay(0, d8, 1000, 0, 700, mapOf(upi[0].id to 300L))
+            c.repository.savePayment(0, d8, 100, null, "Milk")
+        }
+        // Expense tab: Plumber 1200 = 150 Cash + 50 UPI (from the 2nd online account) + 1000 Cheque.
+        val e = vm(ExpenseEditViewModel::class) { ExpenseEditViewModel(c, saved()) }
+        e.state.await { !it.loading }
+        e.onName("Plumber"); e.onDateSelected(d8)
+        e.onToggle(ids.getValue(PayType.CASH), true); e.onAmount(ids.getValue(PayType.CASH), "150")
+        e.onToggle(ids.getValue(PayType.UPI), true); e.onAmount(ids.getValue(PayType.UPI), "50")
+        e.onToggle(ids.getValue(PayType.CHEQUE), true); e.onAmount(ids.getValue(PayType.CHEQUE), "1000")
+        assertEquals(upi[0].id, e.state.value.sourceOf(ids.getValue(PayType.UPI))?.id) // first account preselected
+        e.onSource(ids.getValue(PayType.UPI), upi[1].id)
+        e.save()
+        e.state.await(what = "expense saved") { it.finished }
+
+        val list = vm(PaymentsViewModel::class) { PaymentsViewModel(c) }
+        list.selectMonth(prevMonth)
+        val s = list.state.await(what = "payments with expense") { !it.loading && it.month == prevMonth && it.paidExpenses != 0L }
+        val cash = s.sources.single { it.accountId == null }
+        assertEquals(250L, cash.paid) // 100 payment + 150 Cash expense
+        assertEquals(150L, cash.paidExpenses)
+        assertEquals(450L, cash.remaining)
+        val second = s.sources.single { it.accountId == upi[1].id }
+        assertEquals(50L, second.paid)
+        assertEquals(50L, second.paidExpenses)
+        assertEquals(0L, s.sources.single { it.accountId == upi[0].id }.paid)
+        assertEquals(300L, s.total.paid) // the Cheque part is not taken from any source
+        assertEquals(200L, s.paidExpenses)
+
+        // Reopening the expense shows the account it was paid from.
+        val saved = runBlocking { c.repository.observeExpenses(prevMonth).first() }.single()
+        val again = vm(ExpenseEditViewModel::class) { ExpenseEditViewModel(c, saved("id" to saved.expense.id)) }
+        assertEquals(upi[1].id, again.state.await { !it.loading }.sourceOf(ids.getValue(PayType.UPI))?.id)
     }
 
     @Test

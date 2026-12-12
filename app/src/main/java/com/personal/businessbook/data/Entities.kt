@@ -194,6 +194,11 @@ data class ExpensePay(
     val expenseId: Long,
     val methodId: Long,
     val amount: Long,
+    /**
+     * For the "UPI" payment option: the online account (a UPI account) it was paid from; it is taken from that
+     * account in the Payments tab. null = not linked (older expenses, or other payment options).
+     */
+    val sourceId: Long? = null,
 )
 
 data class ExpenseWithPays(
@@ -203,6 +208,9 @@ data class ExpenseWithPays(
 ) {
     /** Amount per payment option id (non-zero only). */
     val split: Map<Long, Long> get() = pays.filter { it.amount != 0L }.associate { it.methodId to it.amount }
+
+    /** Online account each payment option was paid from (only linked ones). */
+    val sources: Map<Long, Long> get() = pays.mapNotNull { p -> p.sourceId?.let { p.methodId to it } }.toMap()
 
     /** Total of the expense across all payment options. */
     val total: Long get() = pays.sumOf { it.amount }
