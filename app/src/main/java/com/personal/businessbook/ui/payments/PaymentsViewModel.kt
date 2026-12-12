@@ -27,8 +27,13 @@ data class SourceBalance(
     val paid: Long,
     /** Part of [collected] from other payments (Party amount, Scale coin…) that came through this source. */
     val fromOther: Long = 0,
+    /** [fromOther] by type, in settings order: "Party amount" 10000, "Scale coin" 2000… */
+    val otherByType: List<Pair<String, Long>> = emptyList(),
 ) {
     val remaining: Long get() = collected - paid
+
+    /** Collected from daily entries (Online / Cash), without other payments. */
+    val daily: Long get() = collected - fromOther
 }
 
 data class PaymentRow(
@@ -54,6 +59,8 @@ data class PaymentsUiState(
     /** UPI accounts first (settings order), Cash last. */
     val sources: List<SourceBalance>,
     val total: PaymentTotals,
+    /** All other payments of the month by type (for the TOTAL card). */
+    val otherByType: List<Pair<String, Long>> = emptyList(),
     /** Latest first. */
     val payments: List<PaymentRow>,
 )
@@ -77,6 +84,17 @@ class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
                     .flatMap { e -> e.otherSplit().filterKeys { kindOf[it] == AccountKind.OTHER }.values.flatMap { it.entries } }
                     .groupBy({ it.key }, { it.value })
                     .mapValues { (_, list) -> list.sum() }
+                // Same, by type: source (null = Cash) -> other type id -> amount.
+                val otherBySourceAndType: Map<Long?, Map<Long, Long>> = entries
+                    .flatMap { e ->
+                        e.otherSplit().filterKeys { kindOf[it] == AccountKind.OTHER }
+                            .flatMap { (otherId, parts) -> parts.map { (src, amount) -> Triple(src, otherId, amount) } }
+                    }
+                    .groupBy { it.first }
+                    .mapValues { (_, list) -> list.groupBy({ it.second }, { it.third }).mapValues { it.value.sum() } }
+                val otherOrder = accounts.filter { it.kind == AccountKind.OTHER }.sortedBy { it.sortOrder }.map { it.id }
+                fun typed(byType: Map<Long, Long>) =
+                    otherOrder.mapNotNull { id -> byType[id]?.takeIf { it != 0L }?.let { (names[id] ?: "Other") to it } }
                 val upiIds = accounts
                     .filter { it.kind == AccountKind.UPI && (it.isActive || it.id in paidIds || (monthState.totals.upiByAccount[it.id] ?: 0L) != 0L) }
                     .map { it.id }
@@ -92,8 +110,16 @@ class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
                     loading = false,
                     month = month,
                     available = container.availableMonths(keep),
-                    sources = rows.map { SourceBalance(it.accountId, nameOf(it.accountId), it.collected, it.paid, it.fromOther) },
+                    sources = rows.map {
+                        SourceBalance(
+                            it.accountId, nameOf(it.accountId), it.collected, it.paid, it.fromOther,
+                            otherByType = typed(otherBySourceAndType[it.accountId].orEmpty()),
+                        )
+                    },
                     total = PaymentCalculator.total(rows),
+                    otherByType = typed(
+                        otherBySourceAndType.values.flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() },
+                    ),
                     payments = payments.map {
                         PaymentRow(
                             it.id, LocalDate.ofEpochDay(it.date), it.amount, it.accountId, nameOf(it.accountId), it.note,

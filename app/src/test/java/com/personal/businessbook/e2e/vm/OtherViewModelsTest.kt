@@ -132,6 +132,11 @@ class OtherViewModelsTest : VmTestBase() {
         assertEquals(750L, cash.collected) // 700 cash + 50 Scale coin
         assertEquals(50L, cash.fromOther)
         assertEquals(1_250L, s.total.collected)
+        // Breakdown by type: Collected = daily collection + each other payment type.
+        assertEquals(listOf(other[0].name to 200L), first.otherByType)
+        assertEquals(300L, first.daily)
+        assertEquals(listOf(other[1].name to 50L), cash.otherByType)
+        assertEquals(listOf(other[0].name to 200L, other[1].name to 50L), s.otherByType)
 
         // The daily match is unchanged: Online + Cash = Balance, other payments stay separate.
         val month = vm(MonthViewModel::class) { MonthViewModel(c) }

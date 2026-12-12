@@ -96,7 +96,7 @@ fun PaymentsScreen(
                     collected = source.collected,
                     paid = source.paid,
                     remaining = source.remaining,
-                    fromOther = source.fromOther,
+                    otherByType = source.otherByType,
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -107,6 +107,7 @@ fun PaymentsScreen(
                     paid = state.total.paid,
                     remaining = state.total.remaining,
                     highlight = true,
+                    otherByType = state.otherByType,
                 )
             }
             item { SectionTitle("Payments") }
@@ -128,7 +129,15 @@ fun PaymentsScreen(
 }
 
 @Composable
-private fun BalanceCard(title: String, collected: Long, paid: Long, remaining: Long, highlight: Boolean = false, fromOther: Long = 0) {
+private fun BalanceCard(
+    title: String,
+    collected: Long,
+    paid: Long,
+    remaining: Long,
+    highlight: Boolean = false,
+    /** Other payments in [collected], by type ("Party amount" 10000…). Shown under Collected as a breakdown. */
+    otherByType: List<Pair<String, Long>> = emptyList(),
+) {
     val container = if (highlight) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -136,13 +145,14 @@ private fun BalanceCard(title: String, collected: Long, paid: Long, remaining: L
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 2.dp))
-            AmountRow("Collected", Money.format(collected))
-            if (fromOther != 0L) {
-                Text(
-                    "incl. other payments ${Money.format(fromOther)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            AmountRow("Collected", Money.format(collected), bold = otherByType.isNotEmpty())
+            if (otherByType.isNotEmpty()) {
+                // Collected = daily collection + each other payment type.
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                Column(Modifier.padding(start = 12.dp)) {
+                    AmountRow("Daily collection", Money.format(collected - otherByType.sumOf { it.second }), color = muted)
+                    otherByType.forEach { (name, amount) -> AmountRow(name, Money.format(amount), color = muted) }
+                }
             }
             AmountRow("Paid", if (paid > 0L) "− ${Money.format(paid)}" else Money.format(paid))
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
