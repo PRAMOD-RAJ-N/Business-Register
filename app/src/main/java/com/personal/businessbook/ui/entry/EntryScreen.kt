@@ -76,6 +76,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.personal.businessbook.data.Account
 import com.personal.businessbook.domain.Money
 import com.personal.businessbook.domain.Retention
 import com.personal.businessbook.ui.LocalKeepMonths
@@ -227,11 +228,19 @@ private fun EntryForm(state: EntryUiState, vm: EntryViewModel, onPickDate: () ->
 
         if (state.otherAccounts.isNotEmpty()) {
             SectionTitle("Other payments (separate)")
+            Text(
+                "Not part of the daily match. Each is added to the account it came through in the Payments tab. " +
+                    "Paid in parts? Pick \"Split\" under the amount.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             state.otherAccounts.forEachIndexed { i, acc ->
                 AmountField(
                     acc.name, state.amounts[acc.id].orEmpty(), { vm.onAmount(acc.id, it) },
                     imeAction = if (i == state.otherAccounts.lastIndex) ImeAction.Done else ImeAction.Next,
                 )
+                OtherSourcePicker(acc, state, onPick = { vm.onSource(acc.id, it) }, onSplit = { vm.onSplit(acc.id) })
+                if (acc.id in state.splits) OtherSplitFields(acc, state, onPart = { upi, v -> vm.onSplitPart(acc.id, upi, v) })
             }
             AmountRow("Other total", Money.format(result.otherTotal), bold = true)
         }
@@ -351,6 +360,73 @@ private fun ExpenseDetails(state: EntryUiState, vm: EntryViewModel) {
                 "(${if (typed > state.detailsTotal) "still to add ${Money.format(typed - state.detailsTotal)}" else "${Money.format(state.detailsTotal - typed)} more"}).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * Small "via Cash ▾" under an other payment (Party amount…): where the money came from.
+ * Added to that source's Collected in the Payments tab.
+ */
+@Composable
+private fun OtherSourcePicker(account: Account, state: EntryUiState, onPick: (Long?) -> Unit, onSplit: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = state.sources[account.id]?.let { id -> state.sourceAccounts.firstOrNull { it.id == id } }
+    val label = when {
+        account.id in state.splits -> "Split (UPI + Cash)"
+        else -> current?.name ?: "Cash"
+    }
+    Box(Modifier.padding(start = 4.dp)) {
+        Text(
+            "via $label ▾",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .clip(MaterialTheme.shapes.small)
+                .clickable { open = true }
+                .semantics { contentDescription = "${account.name} came via" }
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Cash") }, onClick = { open = false; onPick(null) })
+            state.sourceAccounts.forEach { a ->
+                DropdownMenuItem(
+                    text = { Text(if (a.isActive) a.name else "${a.name} (off)") },
+                    onClick = { open = false; onPick(a.id) },
+                )
+            }
+            if (state.sourceAccounts.isNotEmpty()) {
+                DropdownMenuItem(text = { Text("Split (part UPI, part Cash)") }, onClick = { open = false; onSplit() })
+            }
+        }
+    }
+}
+
+/** Parts of a split other payment: one small field per UPI account; Cash is whatever is left. */
+@Composable
+private fun OtherSplitFields(account: Account, state: EntryUiState, onPart: (Long, String) -> Unit) {
+    val parts = state.splits[account.id].orEmpty()
+    val cash = state.splitCash(account.id)
+    Column(Modifier.padding(start = 16.dp, bottom = 4.dp)) {
+        state.sourceAccounts.forEach { upi ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (upi.isActive) upi.name else "${upi.name} (off)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                AmountField(
+                    "${account.name} via ${upi.name}", parts[upi.id].orEmpty(), { onPart(upi.id, it) },
+                    modifier = Modifier.weight(1.4f),
+                    compact = true,
+                )
+            }
+        }
+        Text(
+            if (cash < 0) "UPI parts are ${Money.format(-cash)} more than ${account.name}" else "Cash (the rest): ${Money.format(cash)}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (cash < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }

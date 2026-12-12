@@ -25,6 +25,8 @@ data class SourceBalance(
     val name: String,
     val collected: Long,
     val paid: Long,
+    /** Part of [collected] from other payments (Party amount, Scale coin…) that came through this source. */
+    val fromOther: Long = 0,
 ) {
     val remaining: Long get() = collected - paid
 }
@@ -68,6 +70,13 @@ class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
                 val monthState = buildMonthState(month, entries, accounts, container.availableMonths(keep))
                 val names = accounts.associate { it.id to it.name }
                 val paidIds = payments.mapNotNull { it.accountId }.toSet()
+                // Other payment types (Party amount, Scale coin…) per source they came through (null = Cash);
+                // one amount can be split, e.g. 5000 UPI1 + 5000 UPI2 + 5000 Cash.
+                val kindOf = accounts.associate { it.id to it.kind }
+                val otherCollected: Map<Long?, Long> = entries
+                    .flatMap { e -> e.otherSplit().filterKeys { kindOf[it] == AccountKind.OTHER }.values.flatMap { it.entries } }
+                    .groupBy({ it.key }, { it.value })
+                    .mapValues { (_, list) -> list.sum() }
                 val upiIds = accounts
                     .filter { it.kind == AccountKind.UPI && (it.isActive || it.id in paidIds || (monthState.totals.upiByAccount[it.id] ?: 0L) != 0L) }
                     .map { it.id }
@@ -76,13 +85,14 @@ class PaymentsViewModel(private val container: AppContainer) : ViewModel() {
                     upiCollected = monthState.totals.upiByAccount,
                     cashCollected = monthState.totals.cash,
                     payments = payments.map { PaymentInput(it.accountId, it.amount) },
+                    otherCollected = otherCollected,
                 )
                 fun nameOf(id: Long?) = if (id == null) CASH_NAME else names[id] ?: "Account $id"
                 PaymentsUiState(
                     loading = false,
                     month = month,
                     available = container.availableMonths(keep),
-                    sources = rows.map { SourceBalance(it.accountId, nameOf(it.accountId), it.collected, it.paid) },
+                    sources = rows.map { SourceBalance(it.accountId, nameOf(it.accountId), it.collected, it.paid, it.fromOther) },
                     total = PaymentCalculator.total(rows),
                     payments = payments.map {
                         PaymentRow(

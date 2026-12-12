@@ -42,6 +42,13 @@ abstract class EntryDao {
     @Query("SELECT id FROM day_entry WHERE date = :date LIMIT 1")
     protected abstract suspend fun idForDate(date: Long): Long?
 
+    @Query("SELECT checked FROM day_entry WHERE id = :id")
+    protected abstract suspend fun isChecked(id: Long): Boolean?
+
+    /** Month tab tick. */
+    @Query("UPDATE day_entry SET checked = :checked WHERE date = :date")
+    abstract suspend fun setChecked(date: Long, checked: Boolean)
+
     @Insert
     protected abstract suspend fun insertEntry(entry: DayEntry): Long
 
@@ -50,6 +57,12 @@ abstract class EntryDao {
 
     @Insert
     protected abstract suspend fun insertAmounts(rows: List<DayAmount>)
+
+    @Insert
+    protected abstract suspend fun insertOtherSources(rows: List<DayOtherSource>)
+
+    @Query("DELETE FROM day_other_source WHERE entryId = :entryId")
+    protected abstract suspend fun clearOtherSources(entryId: Long)
 
     @Query("DELETE FROM day_amount WHERE entryId = :entryId")
     protected abstract suspend fun clearAmounts(entryId: Long)
@@ -74,20 +87,33 @@ abstract class EntryDao {
 
     /**
      * Saves one day. If [entry] has no id but the date already exists, that record is updated,
-     * so there can never be two records for the same date.
+     * so there can never be two records for the same date. The Month tab tick of an existing day is kept.
+     * [sources] = other type id -> (UPI account id -> part that came through it); the rest of the amount is Cash.
      */
     @Transaction
-    open suspend fun saveDay(entry: DayEntry, amounts: Map<Long, Long>, items: List<DetailLine> = emptyList()): Long {
+    open suspend fun saveDay(
+        entry: DayEntry,
+        amounts: Map<Long, Long>,
+        items: List<DetailLine> = emptyList(),
+        sources: Map<Long, Map<Long, Long>> = emptyMap(),
+    ): Long {
+        suspend fun update(id: Long) = updateEntry(entry.copy(id = id, checked = isChecked(id) ?: false))
         val id = when {
-            entry.id != 0L -> entry.id.also { updateEntry(entry) }
+            entry.id != 0L -> entry.id.also { update(it) }
             else -> {
                 val existing = idForDate(entry.date)
-                if (existing != null) existing.also { updateEntry(entry.copy(id = it)) }
+                if (existing != null) existing.also { update(it) }
                 else insertEntry(entry)
             }
         }
         clearAmounts(id)
         insertAmounts(amounts.filterValues { it != 0L }.map { (accountId, amount) -> DayAmount(id, accountId, amount) })
+        clearOtherSources(id)
+        insertOtherSources(
+            sources.filterKeys { (amounts[it] ?: 0L) != 0L }.flatMap { (otherId, parts) ->
+                parts.filterValues { it != 0L }.map { (sourceId, amount) -> DayOtherSource(id, otherId, sourceId, amount) }
+            },
+        )
         clearItems(id)
         insertItems(items.mapIndexed { i, d -> ExpenseItem(entryId = id, name = d.name, amount = d.amount, sortOrder = i, isAdvance = d.isAdvance, methodId = d.methodId) })
         return id

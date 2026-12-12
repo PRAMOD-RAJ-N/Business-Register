@@ -47,4 +47,21 @@ class PaymentCalculatorTest {
         val rows = PaymentCalculator.bySource(listOf(1L), mapOf(1L to 500L), 200L, emptyList())
         assertEquals(PaymentTotals(700L, 0L), PaymentCalculator.total(rows))
     }
+
+    @Test
+    fun otherPaymentsAddToTheSourceTheyCameThrough() {
+        val rows = PaymentCalculator.bySource(
+            upiAccountIds = listOf(1L, 2L),
+            upiCollected = mapOf(1L to 1_000L, 2L to 500L),
+            cashCollected = 300L,
+            payments = listOf(PaymentInput(1L, 200L)),
+            otherCollected = mapOf(1L to 150L, null to 70L, 7L to 25L), // 7 = account turned off
+        )
+        assertEquals(listOf(1L, 2L, 7L, null), rows.map { it.accountId })
+        assertEquals(SourceTotals(1L, 1_150L, 200L, 150L), rows[0])
+        assertEquals(SourceTotals(2L, 500L, 0L, 0L), rows[1])
+        assertEquals(SourceTotals(7L, 25L, 0L, 25L), rows[2])
+        assertEquals(SourceTotals(null, 370L, 0L, 70L), rows[3])
+        assertEquals(PaymentTotals(2_045L, 200L), PaymentCalculator.total(rows))
+    }
 }

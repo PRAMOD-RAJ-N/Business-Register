@@ -17,6 +17,7 @@ import com.personal.businessbook.ui.payments.PaymentsViewModel
 import com.personal.businessbook.ui.settings.SettingsViewModel
 import com.personal.businessbook.e2e.data.DataTestSupport
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -79,6 +80,133 @@ class OtherViewModelsTest : VmTestBase() {
         val s = v.state.await(what = "5 months") { it.available.size == 5 }
         assertEquals(Retention.availableMonths(LocalDate.now(), 5), s.available)
         assertEquals(YearMonth.now(), s.available.first())
+    }
+
+    @Test
+    fun monthTick_savedPerDay_keptWhenDayIsEdited_andHiddenColumnsSaved() {
+        day(d8, 1000, 0, 1000, emptyMap())
+        day(d9, 500, 0, 500, emptyMap())
+        val v = vm(MonthViewModel::class) { MonthViewModel(c) }
+        v.selectMonth(prevMonth)
+        v.state.await { !it.loading && it.month == prevMonth && it.days.size == 2 }
+        assertTrue(v.state.value.days.none { it.checked })
+        // Ticks are a per-business setting, off by default.
+        assertEquals(false, v.tickEnabled.await { true })
+        runBlocking { c.repository.setMonthTickEnabled(true) }
+        assertEquals(true, v.tickEnabled.await(what = "tick on") { it })
+
+        v.setChecked(d8, true)
+        var s = v.state.await(what = "d8 ticked") { st -> st.days.any { it.date == d8 && it.checked } }
+        assertTrue(s.days.single { it.date == d9 }.checked.not())
+        // Editing the day afterwards keeps the tick.
+        day(d8, 1200, 0, 1200, emptyMap())
+        s = v.state.await(what = "edited d8") { st -> st.days.any { it.date == d8 && it.input.business == 1200L } }
+        assertTrue(s.days.single { it.date == d8 }.checked)
+        v.setChecked(d8, false)
+        v.state.await(what = "d8 unticked") { st -> st.days.none { it.checked } }
+
+        assertEquals(emptySet<String>(), v.hiddenColumns.await { true })
+        v.setHiddenColumns(setOf("Cash", "Expense"))
+        assertEquals(setOf("Cash", "Expense"), v.hiddenColumns.await(what = "hidden saved") { it.isNotEmpty() })
+        assertEquals(setOf("Cash", "Expense"), runBlocking { c.repository.monthHiddenColumns.first() })
+    }
+
+    @Test
+    fun otherPayments_addedToTheirSourceInPaymentsTab_notToDailyMatch() {
+        val upi = accounts(AccountKind.UPI)
+        val other = accounts(AccountKind.OTHER)
+        // Party amount 200 came through the first online account; Scale coin 50 has no source (= Cash).
+        runBlocking {
+            c.repository.saveDay(
+                0, d8, 1000, 0, 700, mapOf(upi[0].id to 300L, other[0].id to 200L, other[1].id to 50L),
+                sources = mapOf(other[0].id to mapOf(upi[0].id to 200L)),
+            )
+        }
+        val list = vm(PaymentsViewModel::class) { PaymentsViewModel(c) }
+        list.selectMonth(prevMonth)
+        val s = list.state.await(what = "prev month payments") { !it.loading && it.month == prevMonth && it.total.collected != 0L }
+        val first = s.sources.single { it.accountId == upi[0].id }
+        assertEquals(500L, first.collected) // 300 online + 200 Party amount
+        assertEquals(200L, first.fromOther)
+        val cash = s.sources.single { it.accountId == null }
+        assertEquals(750L, cash.collected) // 700 cash + 50 Scale coin
+        assertEquals(50L, cash.fromOther)
+        assertEquals(1_250L, s.total.collected)
+
+        // The daily match is unchanged: Online + Cash = Balance, other payments stay separate.
+        val month = vm(MonthViewModel::class) { MonthViewModel(c) }
+        val m = month.state.await(what = "month") { !it.loading && it.month == prevMonth && it.days.isNotEmpty() }
+        assertEquals(0L, m.totals.difference)
+        assertEquals(250L, m.totals.otherTotal)
+    }
+
+    @Test
+    fun entryScreen_savesWhereOtherPaymentCameFrom_andLoadsItBack() {
+        val upi = accounts(AccountKind.UPI)
+        val other = accounts(AccountKind.OTHER)
+        val e = vm(com.personal.businessbook.ui.entry.EntryViewModel::class) {
+            com.personal.businessbook.ui.entry.EntryViewModel(c, saved("date" to d8.toEpochDay()))
+        }
+        e.state.await { !it.loading }
+        e.onBusiness("1000"); e.onAmount(other[0].id, "400"); e.onAmount(other[1].id, "60")
+        e.onSource(other[0].id, upi[1].id)
+        e.onSource(other[1].id, upi[0].id)
+        e.onSource(other[1].id, null) // back to Cash
+        e.save()
+        e.state.await(what = "saved") { it.finished }
+        val saved = runBlocking { c.repository.getDay(d8) }!!.otherSplit()
+        assertEquals(mapOf<Long?, Long>(upi[1].id to 400L), saved[other[0].id])
+        assertEquals(mapOf<Long?, Long>(null to 60L), saved[other[1].id])
+
+        val again = vm(com.personal.businessbook.ui.entry.EntryViewModel::class) {
+            com.personal.businessbook.ui.entry.EntryViewModel(c, saved("date" to d8.toEpochDay()))
+        }
+        assertEquals(mapOf(other[0].id to upi[1].id), again.state.await { !it.loading }.sources)
+    }
+
+    @Test
+    fun otherPayment_splitAcrossUpiAndCash_savedLoadedAndAddedToEachSource() {
+        val upi = accounts(AccountKind.UPI)
+        val other = accounts(AccountKind.OTHER)
+        val e = vm(com.personal.businessbook.ui.entry.EntryViewModel::class) {
+            com.personal.businessbook.ui.entry.EntryViewModel(c, saved("date" to d8.toEpochDay()))
+        }
+        e.state.await { !it.loading }
+        // Party amount 15000 = 5000 UPI1 + 5000 UPI2 + 5000 Cash (the rest).
+        e.onBusiness("1000"); e.onAmount(other[0].id, "15000")
+        e.onSource(other[0].id, upi[0].id)
+        e.onSplit(other[0].id)
+        assertEquals(mapOf(upi[0].id to "15000"), e.state.value.splits[other[0].id]) // starts from the single choice
+        e.onSplitPart(other[0].id, upi[0].id, "5000")
+        e.onSplitPart(other[0].id, upi[1].id, "12000")
+        assertTrue("parts more than the amount block saving", !e.state.value.canSave)
+        e.onSplitPart(other[0].id, upi[1].id, "5000")
+        assertEquals(5_000L, e.state.value.splitCash(other[0].id))
+        assertTrue(e.state.value.canSave)
+        e.save()
+        e.state.await(what = "saved") { it.finished }
+        assertEquals(
+            mapOf<Long?, Long>(upi[0].id to 5_000L, upi[1].id to 5_000L, null to 5_000L),
+            runBlocking { c.repository.getDay(d8) }!!.otherSplit()[other[0].id],
+        )
+
+        val again = vm(com.personal.businessbook.ui.entry.EntryViewModel::class) {
+            com.personal.businessbook.ui.entry.EntryViewModel(c, saved("date" to d8.toEpochDay()))
+        }
+        val loaded = again.state.await { !it.loading }
+        assertEquals(mapOf(upi[0].id to "5000", upi[1].id to "5000"), loaded.splits[other[0].id])
+        assertEquals(5_000L, loaded.splitCash(other[0].id))
+
+        val list = vm(PaymentsViewModel::class) { PaymentsViewModel(c) }
+        list.selectMonth(prevMonth)
+        val s = list.state.await(what = "payments") { !it.loading && it.month == prevMonth && it.total.collected != 0L }
+        assertEquals(5_000L, s.sources.single { it.accountId == upi[0].id }.fromOther)
+        assertEquals(5_000L, s.sources.single { it.accountId == upi[1].id }.fromOther)
+        assertEquals(5_000L, s.sources.single { it.accountId == null }.fromOther)
+
+        // Picking one source again ends the split.
+        again.onSource(other[0].id, null)
+        assertTrue(other[0].id !in again.state.value.splits)
     }
 
     // ---------- Payments ----------

@@ -109,6 +109,9 @@ class MigrationTest {
             assertEquals(2_000L, entry.entry.expense)
             assertEquals(-5L, entry.entry.cash)
             assertEquals(mapOf(1L to 7_000L, 2L to 3_005L, 3L to 450L), entry.amounts.associate { it.accountId to it.amount })
+            // v9: old other amounts have no source (= Cash) and old days start unticked.
+            assertTrue(entry.otherSources.isEmpty())
+            assertTrue(!entry.entry.checked)
             val upi = repo.accountsOf(AccountKind.UPI)
             assertEquals(listOf("GPay Ravi", "Old PhonePe"), upi.map { it.name })
             assertEquals(listOf(true, false), upi.map { it.isActive })

@@ -9,9 +9,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import java.util.concurrent.Executor
 
 /** Schema version of each business database. Backups record it so a newer backup is never restored into an older app. */
-const val DB_VERSION = 8
+const val DB_VERSION = 9
 
-@Database(entities = [Account::class, DayEntry::class, DayAmount::class, ExpenseItem::class, Payment::class, Expense::class, ExpensePay::class, BusinessSetting::class], version = DB_VERSION, exportSchema = false)
+@Database(entities = [Account::class, DayEntry::class, DayAmount::class, DayOtherSource::class, ExpenseItem::class, Payment::class, Expense::class, ExpensePay::class, BusinessSetting::class], version = DB_VERSION, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun entryDao(): EntryDao
@@ -25,7 +25,7 @@ abstract class AppDatabase : RoomDatabase() {
         fun build(context: Context, dbName: String, executor: Executor? = null): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, dbName)
                 .addCallback(SeedDefaults)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .apply { if (executor != null) setQueryExecutor(executor).setTransactionExecutor(executor) }
                 .build()
     }
@@ -188,5 +188,20 @@ private val MIGRATION_6_7 = object : Migration(6, 7) {
 private val MIGRATION_5_6 = object : Migration(5, 6) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `expense` ADD COLUMN `payCheque` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/**
+ * v9: a "checked" tick per day (Month tab), and the source (UPI account or Cash) of each Party amount /
+ * Scale coin… amount. Existing days start unticked; existing other amounts have no source = Cash.
+ */
+private val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `day_entry` ADD COLUMN `checked` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `day_other_source` (`entryId` INTEGER NOT NULL, `accountId` INTEGER NOT NULL, " +
+                "`sourceId` INTEGER NOT NULL, `amount` INTEGER NOT NULL, PRIMARY KEY(`entryId`, `accountId`, `sourceId`), " +
+                "FOREIGN KEY(`entryId`) REFERENCES `day_entry`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
     }
 }

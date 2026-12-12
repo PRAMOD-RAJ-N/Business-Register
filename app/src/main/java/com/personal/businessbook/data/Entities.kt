@@ -34,6 +34,8 @@ data class DayEntry(
     val expense: Long,
     val cash: Long,
     val updatedAt: Long,
+    /** Ticked in the Month tab after the owner has checked this day (kept when the day is edited). */
+    @ColumnInfo(defaultValue = "0") val checked: Boolean = false,
 )
 
 /** Amount for one account on one day. Missing row = 0. */
@@ -61,6 +63,33 @@ data class DayAmount(
     val amount: Long,
 )
 
+/**
+ * For OTHER types (Party amount, Scale coin…): the part of a day's amount that came through a UPI account
+ * ([sourceId]). Whatever is not covered by these rows came as Cash, so an amount with no rows is all Cash.
+ * Added to that source in the Payments tab, never to the daily match.
+ * E.g. Party amount 15000 = 5000 UPI1 + 5000 UPI2 (rows) + 5000 Cash (the rest).
+ */
+@Entity(
+    tableName = "day_other_source",
+    primaryKeys = ["entryId", "accountId", "sourceId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = DayEntry::class,
+            parentColumns = ["id"],
+            childColumns = ["entryId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class DayOtherSource(
+    val entryId: Long,
+    /** The OTHER type (Party amount…). */
+    val accountId: Long,
+    /** The UPI account this part came through. */
+    val sourceId: Long,
+    val amount: Long,
+)
+
 data class DayWithAmounts(
     @Embedded val entry: DayEntry,
     @Relation(parentColumn = "id", entityColumn = "entryId")
@@ -68,7 +97,17 @@ data class DayWithAmounts(
     /** Optional breakdown of the day's expenses (Ration 5000, Water 125…). Empty = not added. */
     @Relation(parentColumn = "id", entityColumn = "entryId")
     val expenseItems: List<ExpenseItem> = emptyList(),
-)
+    /** UPI parts of the day's other payments; the rest of each came as Cash. */
+    @Relation(parentColumn = "id", entityColumn = "entryId")
+    val otherSources: List<DayOtherSource> = emptyList(),
+) {
+    /** Other type id -> (UPI account id or null = Cash) -> amount. Every other amount is fully covered. */
+    fun otherSplit(): Map<Long, Map<Long?, Long>> = amounts.associate { a ->
+        val parts: Map<Long?, Long> = otherSources.filter { it.accountId == a.accountId }.associate { it.sourceId to it.amount }
+        val cash = a.amount - parts.values.sum()
+        a.accountId to (if (cash != 0L) parts + (null to cash) else parts)
+    }
+}
 
 /** One line of a day's expense breakdown. When a day has lines, its expense total is their sum. */
 @Entity(

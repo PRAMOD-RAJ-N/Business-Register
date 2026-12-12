@@ -42,6 +42,8 @@ class BookRepository(db: AppDatabase) {
         cash: Long,
         amounts: Map<Long, Long>,
         expenseItems: List<DetailLine> = emptyList(),
+        /** Other type id -> (UPI account id -> part that came through it); the rest is Cash. */
+        sources: Map<Long, Map<Long, Long>> = emptyMap(),
     ): Long = entryDao.saveDay(
         DayEntry(
             id = entryId,
@@ -53,7 +55,23 @@ class BookRepository(db: AppDatabase) {
         ),
         amounts,
         expenseItems,
+        sources,
     )
+
+    /** Month tab: tick (or untick) a day as checked. */
+    suspend fun setDayChecked(date: LocalDate, checked: Boolean) = entryDao.setChecked(date.toEpochDay(), checked)
+
+    /** Month tab "checked" ticks, turned on per business in Settings. Off by default. */
+    val monthTickEnabled: Flow<Boolean> = settingDao.observe(KEY_MONTH_TICK).map { it == "1" }
+
+    suspend fun setMonthTickEnabled(on: Boolean) = settingDao.put(BusinessSetting(KEY_MONTH_TICK, if (on) "1" else "0"))
+
+    /** Month tab columns the owner has hidden (by title). Empty = all shown. */
+    val monthHiddenColumns: Flow<Set<String>> =
+        settingDao.observe(KEY_MONTH_HIDDEN_COLUMNS).map { v -> v.orEmpty().split('\n').filter { it.isNotEmpty() }.toSet() }
+
+    suspend fun setMonthHiddenColumns(titles: Set<String>) =
+        settingDao.put(BusinessSetting(KEY_MONTH_HIDDEN_COLUMNS, titles.sorted().joinToString("\n")))
 
     /** One day as it changes: the entry (with expense details), its payments and Expense Register entries. */
     fun observeDay(date: LocalDate): Flow<DayRecord> {
@@ -167,6 +185,8 @@ class BookRepository(db: AppDatabase) {
     }
 
     private companion object {
+        const val KEY_MONTH_HIDDEN_COLUMNS = "month_hidden_columns"
+        const val KEY_MONTH_TICK = "month_tick"
         const val KEY_KEEP_MONTHS = "keep_months"
         const val KEY_DEFAULT_PAY_METHOD = "default_pay_method"
     }

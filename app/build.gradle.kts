@@ -28,8 +28,8 @@ android {
         applicationId = "com.personal.businessbook"
         minSdk = 26
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.20"
+        versionCode = 22
+        versionName = "1.21"
         resValue("string", "licence_public_key", licensePublicKey)
     }
 

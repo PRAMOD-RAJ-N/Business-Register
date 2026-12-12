@@ -125,19 +125,24 @@ private fun PdfActionsImpl(
     }
 }
 
-/** "Columns in PDF": every column ticked by default; at least one must stay ticked. */
+/**
+ * Column chooser ("Columns in PDF", "Columns to show"): starts with [initial] ticked (all by default);
+ * at least one must stay ticked. Returns the indexes of the ticked [columns].
+ */
 @Composable
-private fun ColumnPickerDialog(
+fun ColumnPickerDialog(
     columns: List<String>,
     confirmLabel: String,
     onDismiss: () -> Unit,
     onConfirm: (Set<Int>) -> Unit,
+    title: String = "Columns in PDF",
+    initial: Set<Int> = columns.indices.toSet(),
 ) {
-    var selected by remember(columns) { mutableStateOf(columns.indices.toSet()) }
+    var selected by remember(columns) { mutableStateOf(initial) }
     val allSelected = selected.size == columns.size
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Columns in PDF") },
+        title = { Text(title) },
         text = {
             Column {
                 Text(

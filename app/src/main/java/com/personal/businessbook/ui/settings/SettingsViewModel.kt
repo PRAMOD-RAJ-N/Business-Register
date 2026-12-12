@@ -50,6 +50,12 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setDefaultPayMethod(id: Long) = viewModelScope.launch { repository.setDefaultPayMethod(id) }
 
+    /** Month tab ticks for checking days; off by default. */
+    val monthTick: StateFlow<Boolean> =
+        repository.monthTickEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setMonthTick(on: Boolean) = viewModelScope.launch { repository.setMonthTickEnabled(on) }
+
     private val _message = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     /** One-off message for the Settings screen (shown as a snackbar), then cleared with [messageShown]. */

@@ -10,6 +10,8 @@ data class ReportColumn(
     val total: Long,
     val isDifference: Boolean = false,
     val isKey: Boolean = false,
+    /** 0 = business/expense/balance, 1 = online + cash, 2 = other payments (cards draw a line between groups). */
+    val group: Int = 0,
 )
 
 fun reportColumns(state: MonthUiState): List<ReportColumn> {
@@ -20,17 +22,17 @@ fun reportColumns(state: MonthUiState): List<ReportColumn> {
         ReportColumn("Balance", { it.result.balance }, t.balance, isKey = true),
     )
     state.upiColumns.forEach { acc ->
-        cols += ReportColumn(acc.name, { it.input.upi[acc.id] ?: 0L }, t.upiByAccount[acc.id] ?: 0L)
+        cols += ReportColumn(acc.name, { it.input.upi[acc.id] ?: 0L }, t.upiByAccount[acc.id] ?: 0L, group = 1)
     }
-    cols += ReportColumn("Online total", { it.result.upiTotal }, t.upiTotal, isKey = true)
-    cols += ReportColumn("Cash", { it.input.cash }, t.cash)
-    cols += ReportColumn("Online + Cash", { it.result.received }, t.received, isKey = true)
-    cols += ReportColumn("Diff", { it.result.difference }, t.difference, isDifference = true)
+    cols += ReportColumn("Online total", { it.result.upiTotal }, t.upiTotal, isKey = true, group = 1)
+    cols += ReportColumn("Cash", { it.input.cash }, t.cash, group = 1)
+    cols += ReportColumn("Online + Cash", { it.result.received }, t.received, isKey = true, group = 1)
+    cols += ReportColumn("Diff", { it.result.difference }, t.difference, isDifference = true, group = 1)
     state.otherColumns.forEach { acc ->
-        cols += ReportColumn(acc.name, { it.input.other[acc.id] ?: 0L }, t.otherByAccount[acc.id] ?: 0L)
+        cols += ReportColumn(acc.name, { it.input.other[acc.id] ?: 0L }, t.otherByAccount[acc.id] ?: 0L, group = 2)
     }
     if (state.otherColumns.isNotEmpty()) {
-        cols += ReportColumn("Other total", { it.result.otherTotal }, t.otherTotal, isKey = true)
+        cols += ReportColumn("Other total", { it.result.otherTotal }, t.otherTotal, isKey = true, group = 2)
     }
     return cols
 }

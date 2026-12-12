@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -25,6 +26,8 @@ data class DayRow(
     val date: LocalDate,
     val input: DayInput,
     val result: DayResult,
+    /** Ticked by the owner after checking this day. */
+    val checked: Boolean = false,
 )
 
 data class MonthUiState(
@@ -74,6 +77,23 @@ class MonthViewModel(private val container: AppContainer) : ViewModel() {
     fun selectMonth(month: YearMonth) {
         container.selectedMonth.value = month
     }
+
+    /** Tick / untick a day after checking it. Table and cards both show the same tick. */
+    fun setChecked(date: LocalDate, checked: Boolean) {
+        viewModelScope.launch { repository.setDayChecked(date, checked) }
+    }
+
+    /** Column titles hidden in the table and cards (saved per business). Empty = show all. */
+    /** Tick boxes for checking days; turned on per business in Settings (off by default). */
+    val tickEnabled: StateFlow<Boolean> =
+        repository.monthTickEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val hiddenColumns: StateFlow<Set<String>> =
+        repository.monthHiddenColumns.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun setHiddenColumns(titles: Set<String>) {
+        viewModelScope.launch { repository.setMonthHiddenColumns(titles) }
+    }
 }
 
 /** Turns raw month records into calculated rows and totals. Shared with the Payments tab. */
@@ -88,7 +108,7 @@ fun buildMonthState(
         val upi = e.amounts.filter { kindOf[it.accountId] == AccountKind.UPI }.associate { it.accountId to it.amount }
         val other = e.amounts.filter { kindOf[it.accountId] == AccountKind.OTHER }.associate { it.accountId to it.amount }
         val input = DayInput(e.entry.business, e.entry.expense, e.entry.cash, upi, other)
-        DayRow(LocalDate.ofEpochDay(e.entry.date), input, Calculator.day(input))
+        DayRow(LocalDate.ofEpochDay(e.entry.date), input, Calculator.day(input), e.entry.checked)
     }
     val usedIds = entries.flatMap { e -> e.amounts.filter { it.amount != 0L }.map { it.accountId } }.toSet()
     fun columns(kind: AccountKind) = accounts.filter { it.kind == kind && (it.isActive || it.id in usedIds) }

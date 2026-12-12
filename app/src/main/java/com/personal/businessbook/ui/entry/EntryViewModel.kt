@@ -58,6 +58,15 @@ data class EntryUiState(
     val defaultMethodId: Long? = null,
     val upiAccounts: List<Account> = emptyList(),
     val otherAccounts: List<Account> = emptyList(),
+    /** Other type id -> the one UPI account the whole amount came through; missing = Cash (the default). */
+    val sources: Map<Long, Long> = emptyMap(),
+    /**
+     * Other types paid in parts: other type id -> (UPI account id -> typed digits). The rest of the amount is Cash.
+     * E.g. Party amount 15000 = 5000 UPI1 + 5000 UPI2, Cash 5000 (the rest). Present = split mode.
+     */
+    val splits: Map<Long, Map<Long, String>> = emptyMap(),
+    /** Choices for "via …": active UPI accounts plus any a saved amount came through. Cash is always offered too. */
+    val sourceAccounts: List<Account> = emptyList(),
     val message: String? = null,
     val finished: Boolean = false,
 ) {
@@ -102,7 +111,26 @@ data class EntryUiState(
     /** A detail line with a name but no amount, or an amount but no name, blocks saving. */
     val hasIncompleteDetail: Boolean get() = expenseLines.any { it.isIncomplete }
 
-    val canSave: Boolean get() = !hasNegativeAmount && !hasIncompleteDetail
+    /** Cash part of a split other payment: amount minus its UPI parts (negative = parts are too much). */
+    fun splitCash(otherId: Long): Long =
+        Money.parse(amounts[otherId].orEmpty()) - splits[otherId].orEmpty().values.sumOf { Money.parse(it) }
+
+    /** A split whose UPI parts are more than the amount (or negative) blocks saving. */
+    val hasBadSplit: Boolean
+        get() = splits.any { (id, parts) -> splitCash(id) < 0 || parts.values.any { Money.parse(it) < 0 } }
+
+    /** What is saved: other type id -> (UPI account id -> amount). Cash parts are not stored (they are the rest). */
+    fun sourceParts(): Map<Long, Map<Long, Long>> = otherAccounts.mapNotNull { acc ->
+        val amount = Money.parse(amounts[acc.id].orEmpty())
+        val parts = when {
+            amount == 0L -> emptyMap()
+            acc.id in splits -> splits.getValue(acc.id).mapValues { Money.parse(it.value) }.filterValues { it != 0L }
+            else -> sources[acc.id]?.let { mapOf(it to amount) }.orEmpty()
+        }
+        parts.takeIf { it.isNotEmpty() }?.let { acc.id to it }
+    }.toMap()
+
+    val canSave: Boolean get() = !hasNegativeAmount && !hasIncompleteDetail && !hasBadSplit
 
     /** Keeps Expenses equal to the details total while details exist, then refreshes auto Cash. */
     fun withDetailsTotal(): EntryUiState =
@@ -164,6 +192,26 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
         }
     }
 
+    /** The whole other payment came from one place: a UPI account id, or null = Cash. Ends a split. */
+    fun onSource(otherId: Long, sourceId: Long?) = _state.update {
+        it.copy(
+            sources = if (sourceId == null) it.sources - otherId else it.sources + (otherId to sourceId),
+            splits = it.splits - otherId,
+        )
+    }
+
+    /** Pay an other payment in parts (UPI accounts + Cash for the rest). Starts from the current single choice. */
+    fun onSplit(otherId: Long) = _state.update {
+        val single = it.sources[otherId]
+        val start = single?.let { id -> mapOf(id to it.amounts[otherId].orEmpty()) }.orEmpty()
+        it.copy(splits = it.splits + (otherId to start), sources = it.sources - otherId)
+    }
+
+    fun onSplitPart(otherId: Long, upiId: Long, v: String) = _state.update {
+        val parts = it.splits[otherId].orEmpty()
+        it.copy(splits = it.splits + (otherId to parts + (upiId to v)))
+    }
+
     fun onAmount(accountId: Long, v: String) = _state.update { it.copy(amounts = it.amounts + (accountId to v)).withAutoCash() }
 
     /** Typing in Cash switches off auto-fill for this entry. */
@@ -208,6 +256,7 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
                 cash = input.cash,
                 amounts = input.upi + input.other,
                 expenseItems = s.expenseLines.filterNot { it.isBlank }.map { DetailLine(it.name.trim(), Money.parse(it.amount), it.isAdvance, it.methodId) },
+                sources = s.sourceParts(),
             )
             _state.update { it.copy(finished = true) }
         }
@@ -224,6 +273,12 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
 
     private fun fromRecord(date: LocalDate, record: DayWithAmounts?, accounts: List<Account>, defaultId: Long?): EntryUiState {
         val saved = record?.amounts?.associate { it.accountId to it.amount }.orEmpty()
+        // Where each saved other amount came from: all from one UPI account = single choice; otherwise a split.
+        val savedSplit = record?.otherSplit().orEmpty().filterValues { parts -> parts.keys.any { it != null } }
+        val savedSources = savedSplit.filterValues { it.size == 1 }.mapValues { (_, parts) -> parts.keys.single()!! }
+        val savedSplits = savedSplit.filterValues { it.size > 1 }
+            .mapValues { (_, parts) -> parts.filterKeys { it != null }.entries.associate { it.key!! to it.value.toString() } }
+        val usedSources = savedSplit.values.flatMap { it.keys }.filterNotNull().toSet()
         // Show active accounts, plus turned-off ones that hold a value in this record.
         fun visible(kind: AccountKind) = accounts.filter { it.kind == kind && (it.isActive || (saved[it.id] ?: 0L) != 0L) }
         fun text(v: Long?) = v?.toString().orEmpty()
@@ -244,6 +299,9 @@ class EntryViewModel(private val container: AppContainer, savedState: SavedState
             defaultMethodId = defaultPayMethod(accounts, defaultId)?.id,
             upiAccounts = visible(AccountKind.UPI),
             otherAccounts = visible(AccountKind.OTHER),
+            sources = savedSources,
+            splits = savedSplits,
+            sourceAccounts = accounts.filter { it.kind == AccountKind.UPI && (it.isActive || it.id in usedSources) },
         )
         if (record == null) return loaded
         // Saved days keep the cash that was saved. If it equals Balance - UPI, keep it automatic.

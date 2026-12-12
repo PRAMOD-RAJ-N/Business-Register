@@ -96,6 +96,7 @@ fun PaymentsScreen(
                     collected = source.collected,
                     paid = source.paid,
                     remaining = source.remaining,
+                    fromOther = source.fromOther,
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -127,7 +128,7 @@ fun PaymentsScreen(
 }
 
 @Composable
-private fun BalanceCard(title: String, collected: Long, paid: Long, remaining: Long, highlight: Boolean = false) {
+private fun BalanceCard(title: String, collected: Long, paid: Long, remaining: Long, highlight: Boolean = false, fromOther: Long = 0) {
     val container = if (highlight) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -136,6 +137,13 @@ private fun BalanceCard(title: String, collected: Long, paid: Long, remaining: L
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 2.dp))
             AmountRow("Collected", Money.format(collected))
+            if (fromOther != 0L) {
+                Text(
+                    "incl. other payments ${Money.format(fromOther)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             AmountRow("Paid", if (paid > 0L) "− ${Money.format(paid)}" else Money.format(paid))
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
             AmountRow(

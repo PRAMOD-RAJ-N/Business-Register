@@ -99,6 +99,8 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
                     }
                 }
             }
+            item { SectionTitle("Month tab") }
+            item { SettingsCard { MonthTickSetting(vm) } }
             item { SectionTitle("Keep data for") }
             item { SettingsCard { KeepMonthsSetting(vm) } }
             accountSection(
@@ -282,6 +284,28 @@ private fun NameDialogView(
         confirmButton = { TextButton(onClick = { onConfirm(name) }, enabled = error == null) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Switch for the Month tab tick boxes used while checking a month day by day. */
+@Composable
+private fun MonthTickSetting(vm: SettingsViewModel) {
+    val on by vm.monthTick.collectAsStateWithLifecycle()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = on, role = Role.Switch, onValueChange = vm::setMonthTick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Tick days as checked", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Shows a tick box for each day in the Month tab, so you know which days you have already checked.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = on, onCheckedChange = null)
+    }
 }
 
 /** "Keep data for [−] 2 months [+]" or "Keep all data", with a warning before anything is deleted. */
