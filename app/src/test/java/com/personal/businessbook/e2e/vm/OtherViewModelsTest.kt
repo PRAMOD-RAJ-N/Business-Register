@@ -178,14 +178,14 @@ class OtherViewModelsTest : VmTestBase() {
             c.repository.saveDay(0, d8, 1000, 0, 700, mapOf(upi[0].id to 300L))
             c.repository.savePayment(0, d8, 100, null, "Milk")
         }
-        // Expense tab: Plumber 1200 = 150 Cash + 50 UPI (from the 2nd online account) + 1000 Cheque.
+        // Expense tab: Plumber 1200 = 150 Cash + 50 UPI (from the 2nd online account) + 1000 Cheque (no account chosen).
         val e = vm(ExpenseEditViewModel::class) { ExpenseEditViewModel(c, saved()) }
         e.state.await { !it.loading }
         e.onName("Plumber"); e.onDateSelected(d8)
         e.onToggle(ids.getValue(PayType.CASH), true); e.onAmount(ids.getValue(PayType.CASH), "150")
         e.onToggle(ids.getValue(PayType.UPI), true); e.onAmount(ids.getValue(PayType.UPI), "50")
         e.onToggle(ids.getValue(PayType.CHEQUE), true); e.onAmount(ids.getValue(PayType.CHEQUE), "1000")
-        assertEquals(upi[0].id, e.state.value.sourceOf(ids.getValue(PayType.UPI))?.id) // first account preselected
+        assertNull(e.state.value.sourceOf(ids.getValue(PayType.UPI))) // None by default; choosing is optional
         e.onSource(ids.getValue(PayType.UPI), upi[1].id)
         e.save()
         e.state.await(what = "expense saved") { it.finished }
@@ -200,14 +200,51 @@ class OtherViewModelsTest : VmTestBase() {
         val second = s.sources.single { it.accountId == upi[1].id }
         assertEquals(50L, second.paid)
         assertEquals(50L, second.paidExpenses)
+        // Cheque was left on None, so it is not taken from any account.
         assertEquals(0L, s.sources.single { it.accountId == upi[0].id }.paid)
-        assertEquals(300L, s.total.paid) // the Cheque part is not taken from any source
+        assertEquals(300L, s.total.paid)
         assertEquals(200L, s.paidExpenses)
 
         // Reopening the expense shows the account it was paid from.
         val saved = runBlocking { c.repository.observeExpenses(prevMonth).first() }.single()
         val again = vm(ExpenseEditViewModel::class) { ExpenseEditViewModel(c, saved("id" to saved.expense.id)) }
         assertEquals(upi[1].id, again.state.await { !it.loading }.sourceOf(ids.getValue(PayType.UPI))?.id)
+    }
+
+    @Test
+    fun paymentOptions_paidFromAccounts_configuredInSettings_allByDefault() {
+        val upi = accounts(AccountKind.UPI)
+        val ids = runBlocking { c.repository.payIds() }
+        val methods = runBlocking { c.repository.allAccounts() }.filter { it.kind == AccountKind.PAYMETHOD }
+        val cheque = methods.single { it.id == ids.getValue(PayType.CHEQUE) }
+
+        // Default: every option except Cash offers all online accounts.
+        var e = vm(ExpenseEditViewModel::class) { ExpenseEditViewModel(c, saved()) }
+        var st = e.state.await { !it.loading }
+        assertTrue(st.linked[ids.getValue(PayType.CASH)].orEmpty().isEmpty())
+        listOf(PayType.UPI, PayType.CARD, PayType.ONLINE, PayType.CHEQUE, PayType.OTHER).forEach { t ->
+            assertEquals(t.label, upi.map { it.id }, st.linked[ids.getValue(t)].orEmpty().map { it.id })
+        }
+
+        // Settings: Cheque only from the 2nd account.
+        val settings = vm(SettingsViewModel::class) { SettingsViewModel(c) }
+        settings.setPayMethodAccounts(cheque, setOf(upi[1].id), upi.map { it.id }.toSet())
+        settings.payMethodUnlinked.await(what = "cheque unlinked") { it[cheque.id] != null }
+        e = vm(ExpenseEditViewModel::class) { ExpenseEditViewModel(c, saved()) }
+        st = e.state.await { !it.loading }
+        assertEquals(listOf(upi[1].id), st.linked[cheque.id].orEmpty().map { it.id })
+        assertEquals(upi.map { it.id }, st.linked[ids.getValue(PayType.CARD)].orEmpty().map { it.id }) // others unchanged
+
+        // Card expense paid from the 2nd account is taken from it in Payments.
+        e.onName("Fuel"); e.onDateSelected(d8)
+        e.onToggle(ids.getValue(PayType.CARD), true); e.onAmount(ids.getValue(PayType.CARD), "900")
+        e.onSource(ids.getValue(PayType.CARD), upi[1].id)
+        e.save()
+        e.state.await(what = "saved") { it.finished }
+        val list = vm(PaymentsViewModel::class) { PaymentsViewModel(c) }
+        list.selectMonth(prevMonth)
+        val p = list.state.await(what = "payments") { !it.loading && it.month == prevMonth && it.paidExpenses != 0L }
+        assertEquals(900L, p.sources.single { it.accountId == upi[1].id }.paidExpenses)
     }
 
     @Test

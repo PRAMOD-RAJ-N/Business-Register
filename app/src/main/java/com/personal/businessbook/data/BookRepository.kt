@@ -61,6 +61,26 @@ class BookRepository(db: AppDatabase) {
     /** Month tab: tick (or untick) a day as checked. */
     suspend fun setDayChecked(date: LocalDate, checked: Boolean) = entryDao.setChecked(date.toEpochDay(), checked)
 
+    /**
+     * Payment option id -> online accounts it can NOT be paid from (set in Settings > Payment options).
+     * By default every non-Cash option can be paid from every online account, including ones added later.
+     */
+    val payMethodUnlinked: Flow<Map<Long, Set<Long>>> = settingDao.observe(KEY_PAYMETHOD_UNLINKED).map(::parseUnlinked)
+
+    suspend fun payMethodUnlinkedNow(): Map<Long, Set<Long>> = parseUnlinked(settingDao.get(KEY_PAYMETHOD_UNLINKED))
+
+    /** Online accounts [methodId] can NOT be paid from (empty = all of them). */
+    suspend fun setPayMethodUnlinked(methodId: Long, unlinked: Set<Long>) {
+        val all = payMethodUnlinkedNow() - methodId + (if (unlinked.isEmpty()) emptyMap() else mapOf(methodId to unlinked))
+        val text = all.entries.sortedBy { it.key }.joinToString(";") { (m, ids) -> "$m=" + ids.sorted().joinToString(",") }
+        settingDao.put(BusinessSetting(KEY_PAYMETHOD_UNLINKED, text))
+    }
+
+    private fun parseUnlinked(v: String?): Map<Long, Set<Long>> = v.orEmpty().split(';').mapNotNull { part ->
+        val (m, ids) = part.split('=').takeIf { it.size == 2 } ?: return@mapNotNull null
+        m.toLongOrNull()?.let { it to ids.split(',').mapNotNull(String::toLongOrNull).toSet() }
+    }.toMap()
+
     /** Month tab "checked" ticks, turned on per business in Settings. Off by default. */
     val monthTickEnabled: Flow<Boolean> = settingDao.observe(KEY_MONTH_TICK).map { it == "1" }
 
@@ -190,6 +210,7 @@ class BookRepository(db: AppDatabase) {
     private companion object {
         const val KEY_MONTH_HIDDEN_COLUMNS = "month_hidden_columns"
         const val KEY_MONTH_TICK = "month_tick"
+        const val KEY_PAYMETHOD_UNLINKED = "paymethod_unlinked"
         const val KEY_KEEP_MONTHS = "keep_months"
         const val KEY_DEFAULT_PAY_METHOD = "default_pay_method"
     }
@@ -208,9 +229,13 @@ data class DayRecord(
  * The default payment option: [preferredId] (chosen in Settings) if it is still on, otherwise the active one
  * named "Cash", otherwise the first active payment option (null if none).
  */
-/** The payment option(s) that mean "paid from an online account" (named "UPI"); they get a "from which account" picker. */
-fun isUpiPayMethod(account: Account): Boolean =
-    account.kind == AccountKind.PAYMETHOD && account.name.trim().equals("UPI", ignoreCase = true)
+/**
+ * Online accounts a payment option can be paid from: none for Cash (it is Cash), otherwise every online account
+ * except those unticked for it in Settings.
+ */
+fun linkedAccounts(method: Account, accounts: List<Account>, unlinked: Map<Long, Set<Long>>): List<Account> =
+    if (isCashPayMethod(method)) emptyList()
+    else accounts.filter { it.kind == AccountKind.UPI && it.id !in unlinked[method.id].orEmpty() }.sortedBy { it.sortOrder }
 
 /** The payment option(s) named "Cash": expenses paid with them come out of Cash in the Payments tab. */
 fun isCashPayMethod(account: Account): Boolean =

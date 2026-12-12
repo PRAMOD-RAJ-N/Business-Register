@@ -1,5 +1,11 @@
 package com.personal.businessbook.ui.settings
 
+import com.personal.businessbook.data.linkedAccounts
+import com.personal.businessbook.data.isCashPayMethod
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -140,6 +146,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = AppViewModelFacto
                 vm = vm,
                 onAdd = { dialog = NameDialog(AccountKind.PAYMETHOD, null) },
                 onRename = { dialog = NameDialog(AccountKind.PAYMETHOD, it) },
+                below = { method -> PaidFromSetting(method, accounts.orEmpty(), vm) },
             )
             item {
                 val defaultId by vm.defaultPayMethodId.collectAsStateWithLifecycle()
@@ -211,6 +218,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.accountSection(
     vm: SettingsViewModel,
     onAdd: () -> Unit,
     onRename: (Account) -> Unit,
+    /** Optional extra line under each account (Payment options: "Paid from …"). */
+    below: (@Composable (Account) -> Unit)? = null,
 ) {
     item { SectionTitle(title) }
     item {
@@ -236,6 +245,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.accountSection(
                 IconButton(onClick = { onRename(acc) }) { Icon(Icons.Filled.Edit, contentDescription = "Rename") }
                 Switch(checked = acc.isActive, onCheckedChange = { vm.setActive(acc, it) })
             }
+            below?.invoke(acc)
         }
     }
     item {
@@ -284,6 +294,83 @@ private fun NameDialogView(
         confirmButton = { TextButton(onClick = { onConfirm(name) }, enabled = error == null) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/**
+ * "Paid from: All online accounts ▾" under a payment option (not Cash). Opens a tick list of online accounts;
+ * the ticked ones are offered as "from …" when an expense is paid with this option.
+ */
+@Composable
+private fun PaidFromSetting(method: Account, accounts: List<Account>, vm: SettingsViewModel) {
+    if (isCashPayMethod(method)) {
+        Text(
+            "Taken from Cash in the Payments tab",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+        )
+        return
+    }
+    val unlinked by vm.payMethodUnlinked.collectAsStateWithLifecycle()
+    val online = accounts.filter { it.kind == AccountKind.UPI && it.isActive }.sortedBy { it.sortOrder }
+    val linked = linkedAccounts(method, online, unlinked)
+    var open by remember { mutableStateOf(false) }
+    val label = when {
+        online.isEmpty() -> "no online accounts"
+        linked.size == online.size -> "All online accounts"
+        linked.isEmpty() -> "None (not taken from any account)"
+        else -> linked.joinToString(", ") { it.name }
+    }
+    Text(
+        "Paid from: $label ▾",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 2,
+        modifier = Modifier
+            .padding(start = 10.dp, bottom = 6.dp)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(enabled = online.isNotEmpty()) { open = true }
+            .semantics { contentDescription = "${method.name} paid from" }
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+    )
+    if (open) {
+        var picked by remember { mutableStateOf(linked.map { it.id }.toSet()) }
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("${method.name} paid from") },
+            text = {
+                Column {
+                    Text(
+                        "When an expense is paid by ${method.name}, you can pick one of these (optional, None by default); " +
+                            "it is then taken from that account in the Payments tab. Untick all to hide the choice.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    online.forEach { a ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .toggleable(value = a.id in picked, role = Role.Checkbox) {
+                                    picked = if (it) picked + a.id else picked - a.id
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = a.id in picked, onCheckedChange = null)
+                            Text(a.name, modifier = Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    open = false
+                    vm.setPayMethodAccounts(method, picked, online.map { it.id }.toSet())
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+        )
+    }
 }
 
 /** Switch for the Month tab tick boxes used while checking a month day by day. */

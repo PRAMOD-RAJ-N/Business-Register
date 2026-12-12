@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.personal.businessbook.AppContainer
 import com.personal.businessbook.data.Account
 import com.personal.businessbook.data.AccountKind
-import com.personal.businessbook.data.isUpiPayMethod
+import com.personal.businessbook.data.linkedAccounts
 import com.personal.businessbook.domain.AmountExpression
 import com.personal.businessbook.domain.Money
 import com.personal.businessbook.domain.Retention
@@ -39,21 +39,22 @@ data class ExpenseEditUiState(
     /** Payment option ids used. New expenses start with Cash ticked. */
     val selected: Set<Long> = emptySet(),
     val note: String = "",
-    /** Online accounts a UPI payment can come from: active ones plus any this expense already uses. */
-    val upiAccounts: List<Account> = emptyList(),
-    /** Payment option ids that need a "from which account" choice (the "UPI" option). */
-    val upiMethodIds: Set<Long> = emptySet(),
-    /** Payment option id -> online account chosen. Missing = the first account (preselected). */
+    /**
+     * Payment option id -> online accounts it can be paid from (Settings > Payment options; all by default).
+     * Empty / missing = no "from" choice (Cash, or every account unticked). Includes accounts this expense already uses.
+     */
+    val linked: Map<Long, List<Account>> = emptyMap(),
+    /** Payment option id -> online account chosen. Missing = None (optional; not taken from any account). */
     val sources: Map<Long, Long> = emptyMap(),
     val finished: Boolean = false,
 ) {
-    /** Account a UPI payment option is paid from: the chosen one, else the first active account. */
+    /** Account a payment option was paid from, or null = None (the default; choosing one is optional). */
     fun sourceOf(methodId: Long): Account? =
-        sources[methodId]?.let { id -> upiAccounts.firstOrNull { it.id == id } } ?: upiAccounts.firstOrNull { it.isActive }
+        sources[methodId]?.let { id -> linked[methodId].orEmpty().firstOrNull { it.id == id } }
 
-    /** What is saved: for each ticked UPI option, the account it was paid from. */
+    /** What is saved: for each ticked option with linked accounts, the account it was paid from. */
     val sourceIds: Map<Long, Long>
-        get() = split.keys.filter { it in upiMethodIds }.mapNotNull { m -> sourceOf(m)?.let { m to it.id } }.toMap()
+        get() = split.keys.mapNotNull { m -> sourceOf(m)?.let { m to it.id } }.toMap()
 
     val isExisting: Boolean get() = id != 0L
     val isOneOff: Boolean get() = headId == null
@@ -88,6 +89,12 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
             val today = LocalDate.now()
             val accounts = repository.allAccounts()
             val methods = accounts.filter { it.kind == AccountKind.PAYMETHOD }
+            val unlinked = repository.payMethodUnlinkedNow()
+            /** Active linked accounts, plus the one [used] (an older choice) even if now off or unticked. */
+            fun linkedFor(used: Map<Long, Long>) = methods.associate { m ->
+                val all = linkedAccounts(m, accounts, emptyMap())
+                m.id to all.filter { (it.isActive && it in linkedAccounts(m, accounts, unlinked)) || it.id == used[m.id] }
+            }
             val existing = if (id != 0L) repository.getExpense(id) else null
             val headId = if (existing != null) existing.expense.headId else headArg.takeIf { it >= 0L }
             val headName = headId?.let { h ->
@@ -113,8 +120,7 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
                     selected = split.keys,
                     payMethods = methods.filter { it.isActive || it.id in split.keys },
                     note = existing.expense.note.take(EXPENSE_NOTE_MAX),
-                    upiAccounts = accounts.filter { it.kind == AccountKind.UPI && (it.isActive || it.id in sources.values) },
-                    upiMethodIds = methods.filter(::isUpiPayMethod).map { it.id }.toSet(),
+                    linked = linkedFor(sources),
                     sources = sources,
                 )
             } else {
@@ -123,8 +129,7 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
                     loading = false, headId = headId, headName = headName, date = container.defaultNewDate(today), payMethods = active,
                     // Nothing is ticked to start with: the user picks how this expense was paid.
                     selected = emptySet(),
-                    upiAccounts = accounts.filter { it.kind == AccountKind.UPI && it.isActive },
-                    upiMethodIds = methods.filter(::isUpiPayMethod).map { it.id }.toSet(),
+                    linked = linkedFor(emptyMap()),
                 )
             }
         }
@@ -139,8 +144,10 @@ class ExpenseEditViewModel(private val container: AppContainer, savedState: Save
     fun onToggle(methodId: Long, checked: Boolean) =
         _state.update { it.copy(selected = if (checked) it.selected + methodId else it.selected - methodId) }
 
-    /** Which online account a UPI payment came from. */
-    fun onSource(methodId: Long, accountId: Long) = _state.update { it.copy(sources = it.sources + (methodId to accountId)) }
+    /** Which online account a payment option (UPI, Card…) was paid from. */
+    fun onSource(methodId: Long, accountId: Long?) = _state.update {
+        it.copy(sources = if (accountId == null) it.sources - methodId else it.sources + (methodId to accountId))
+    }
 
     fun onDateSelected(date: LocalDate) {
         if (!Retention.isDateAllowed(date, LocalDate.now(), container.keepMonths.value)) return

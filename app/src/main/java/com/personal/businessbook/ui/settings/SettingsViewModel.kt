@@ -50,6 +50,13 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setDefaultPayMethod(id: Long) = viewModelScope.launch { repository.setDefaultPayMethod(id) }
 
+    /** Payment option id -> online accounts unticked for it (all others can pay it). */
+    val payMethodUnlinked: StateFlow<Map<Long, Set<Long>>> =
+        repository.payMethodUnlinked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun setPayMethodAccounts(method: Account, linkedIds: Set<Long>, allIds: Set<Long>) =
+        viewModelScope.launch { repository.setPayMethodUnlinked(method.id, allIds - linkedIds) }
+
     /** Month tab ticks for checking days; off by default. */
     val monthTick: StateFlow<Boolean> =
         repository.monthTickEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)

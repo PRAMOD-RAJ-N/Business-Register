@@ -195,8 +195,8 @@ data class ExpensePay(
     val methodId: Long,
     val amount: Long,
     /**
-     * For the "UPI" payment option: the online account (a UPI account) it was paid from; it is taken from that
-     * account in the Payments tab. null = not linked (older expenses, or other payment options).
+     * The online account (a UPI account) this part was paid from, for any payment option except Cash (UPI, Card,
+     * Online transfer…); it is taken from that account in the Payments tab. null = not linked (Cash, or older expenses).
      */
     val sourceId: Long? = null,
 )

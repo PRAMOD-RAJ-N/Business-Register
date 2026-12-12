@@ -217,8 +217,8 @@ private fun ExpenseForm(state: ExpenseEditUiState, vm: ExpenseEditViewModel, onP
                 }
                 if (checked) {
                     AmountTypeField(method, state.amounts[method.id].orEmpty(), onChange = { vm.onAmount(method.id, it) })
-                    if (method.id in state.upiMethodIds && state.upiAccounts.isNotEmpty()) {
-                        UpiSourcePicker(method, state, onPick = { vm.onSource(method.id, it) })
+                    if (state.linked[method.id].orEmpty().isNotEmpty()) {
+                        SourcePicker(method, state, onPick = { vm.onSource(method.id, it) })
                     }
                 }
             }
@@ -239,14 +239,17 @@ private fun ExpenseForm(state: ExpenseEditUiState, vm: ExpenseEditViewModel, onP
     }
 }
 
-/** Small "from GPay ▾" under the UPI amount: the online account it was paid from (taken from it in Payments). */
+/**
+ * Small "from None ▾" under an amount (UPI, Card…). Optional: pick an online account only if needed, and the
+ * amount is taken from it in the Payments tab. None (the default) = not taken from any account.
+ */
 @Composable
-private fun UpiSourcePicker(method: Account, state: ExpenseEditUiState, onPick: (Long) -> Unit) {
+private fun SourcePicker(method: Account, state: ExpenseEditUiState, onPick: (Long?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val current = state.sourceOf(method.id)
     Box(Modifier.padding(start = 40.dp)) {
         Text(
-            "from ${current?.name ?: "—"} ▾",
+            "from ${current?.name ?: "None"} ▾",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
@@ -256,7 +259,8 @@ private fun UpiSourcePicker(method: Account, state: ExpenseEditUiState, onPick: 
                 .padding(horizontal = 6.dp, vertical = 4.dp),
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            state.upiAccounts.forEach { a ->
+            DropdownMenuItem(text = { Text("None (not from these accounts)") }, onClick = { open = false; onPick(null) })
+            state.linked[method.id].orEmpty().forEach { a ->
                 DropdownMenuItem(
                     text = { Text(if (a.isActive) a.name else "${a.name} (off)") },
                     onClick = { open = false; onPick(a.id) },
